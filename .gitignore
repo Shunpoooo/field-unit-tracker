@@ -1,0 +1,3 @@
+# Never upload backup files: they contain client data and photos
+field-units-backup-*.json
+*.ics

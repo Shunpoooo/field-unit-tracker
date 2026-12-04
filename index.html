@@ -1,0 +1,1830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field Unit Tracker</title>
+<meta name="theme-color" content="#14171A">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Field Units">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* LESSON 2 — DESIGN TOKENS
+   Every colour from the Claude Design system sheet lives here ONCE, as a CSS variable.
+   light-dark(day, night) picks the right value for the phone's theme automatically.
+   To change the look later, change it here, not all over the file. */
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#F3F4F5,#0D1013);   --card:light-dark(#fff,#161A1F);
+  --ink:light-dark(#14171A,#F2F4F6);  --mute:light-dark(#4A525C,#A3ACB7);  --faint:light-dark(#6B7380,#7D8792);
+  --line:light-dark(#C9CED4,#2A3038); --hair:light-dark(#E1E4E8,#23292F);  --rule:light-dark(#14171A,#A3ACB7);
+  --sodium:#FFC20E; --charcoal:#14171A;
+  --ok-fg:light-dark(#17803F,#5BD08A);    --ok-bg:light-dark(#E1F1E6,#12291C);
+  --due-fg:light-dark(#B45309,#FF9F43);   --due-bg:light-dark(#FDEBD3,#33220F);
+  --bad-fg:light-dark(#B42318,#FF6B5E);   --bad-bg:light-dark(#FBE2DF,#2A1311);
+  --info-fg:light-dark(#1D5FB4,#6AAEF5);  --info-bg:light-dark(#E0EAF7,#132438);
+  --stock-fg:light-dark(#4A525C,#A3ACB7); --stock-bg:light-dark(#E7E9EC,#22272D);
+  --disp:'Barlow Condensed',sans-serif; --sans:'IBM Plex Sans',system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,monospace;
+}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--sodium);outline-offset:2px}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ===== PART 1: Storage strip (honest version of the design's "offline" bar) ===== -->
+<style>
+.strip{position:sticky;top:0;z-index:5;width:100%;display:flex;align-items:center;gap:8px;height:34px;padding:0 18px;border:0;background:repeating-linear-gradient(-45deg,#14171A 0 8px,#21262C 8px 16px);color:#fff;font:600 11px/1 var(--mono);letter-spacing:.06em;cursor:pointer;text-align:left}
+.strip i{width:8px;height:8px;border-radius:50%;border:2px solid var(--sodium);flex:none}
+.strip b{margin-left:auto;color:var(--sodium);font-weight:600}
+.app{max-width:560px;margin:0 auto;padding-bottom:120px}
+.eyebrow{font:600 11px var(--mono);letter-spacing:.12em;color:var(--mute)}
+.h1{font:700 32px/1 var(--disp);text-transform:uppercase;margin:4px 0 0}
+.top{padding:18px 18px 14px;display:flex;align-items:flex-end;gap:12px}
+</style>
+<button class="strip" id="strip"><i></i><span id="stripLeft">SAVED ON THIS DEVICE</span><b id="stripRight"></b></button>
+<div class="app">
+
+<!-- ===== PART 2: Shared pieces — cards, plates, chips, buttons ===== -->
+<style>
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;margin:0 18px 14px}
+.card-h{display:flex;justify-content:space-between;padding:11px 14px 9px;border-bottom:1px solid var(--rule);font:600 11px var(--mono);letter-spacing:.1em}
+.plate{display:inline-block;padding:6px 10px;background:linear-gradient(180deg,#ECEEF0,#D9DDE1);border:1px solid #9AA2AB;border-radius:2px;font:600 16px/1 var(--mono);letter-spacing:.12em;color:#2B3036;text-shadow:0 1px 0 rgba(255,255,255,.9);white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 9px;border-radius:3px;font:600 12px var(--sans);white-space:nowrap}
+.chip small{font-size:10px}
+.c-ok{color:var(--ok-fg);background:var(--ok-bg)}.c-due{color:var(--due-fg);background:var(--due-bg)}.c-bad{color:var(--bad-fg);background:var(--bad-bg)}
+.c-info{color:var(--info-fg);background:var(--info-bg)}.c-stock{color:var(--stock-fg);background:var(--stock-bg)}
+.btn{display:flex;align-items:center;justify-content:center;min-height:56px;padding:0 16px;border:2px solid var(--ink);border-radius:4px;background:var(--card);color:var(--ink);font:700 17px var(--disp);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;text-decoration:none;width:100%}
+.btn.primary{background:var(--sodium);color:var(--charcoal);border-color:var(--charcoal)}
+.btn.primary:active{background:#E6AE00}
+.btn.danger{background:#B42318;border-color:#B42318;color:#fff;min-height:48px;font-size:16px}
+.btn.small{min-height:48px;font-size:15px}
+.lbl{font:600 9px var(--mono);letter-spacing:.12em;color:var(--faint)}
+.mono{font-family:var(--mono)}
+.cell{padding:8px 14px;display:flex;flex-direction:column;gap:2px}
+.grid2{display:grid;grid-template-columns:1fr 1fr}
+.grid2>.cell:first-child{border-right:1px solid var(--hair)}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin:22px 18px 8px;border-bottom:1px solid var(--rule);padding-bottom:6px}
+.sec span:first-child{font:700 20px var(--disp);text-transform:uppercase}
+.note{margin:0 18px 12px;font:400 13px var(--sans);color:var(--mute);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.note button{min-height:40px;padding:0 10px;border:1px dashed var(--faint);border-radius:4px;background:var(--card);font:600 12px var(--mono);cursor:pointer}
+.empty{padding:40px 10px;text-align:center;font:500 14px var(--mono);color:var(--mute)}
+</style>
+
+<!-- ===== PART 3: HOME (dashboard) ===== -->
+<style>
+.gauge{display:flex;align-items:center;padding:14px 14px 6px}
+.gauge-body{flex:1;display:flex;gap:2px;padding:3px;border:2px solid var(--rule);border-radius:4px;height:34px}
+.gauge-body div{border-radius:1px}
+.gauge-tip{width:5px;height:14px;background:var(--rule);border-radius:0 2px 2px 0}
+.srow{display:flex;align-items:center;gap:10px;width:100%;height:50px;padding:0 14px;border:0;border-top:1px solid var(--hair);background:none;cursor:pointer;text-align:left}
+.srow .g{width:22px;text-align:center;font-size:13px}
+.srow .n{margin-left:auto;font:600 24px var(--mono)}
+.alert{margin:0 18px 14px;background:var(--bad-bg);border:2px solid var(--bad-fg);border-radius:6px;overflow:hidden}
+.alert-h{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--bad-fg);color:light-dark(#fff,#14171A);font:700 15px var(--disp);letter-spacing:.08em;text-transform:uppercase}
+.arow{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:6px 14px;border:0;border-top:1px solid light-dark(#EFC2BC,#4A221E);background:none;text-align:left;cursor:pointer}
+.job{display:flex;width:calc(100% - 36px);min-height:72px;margin:6px 18px 0;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:0;text-align:left;cursor:pointer}
+.job .when{width:72px;flex:none;border-right:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.job .when b{font:600 15px var(--mono)}
+.tag{font:600 9px var(--mono);letter-spacing:.1em;padding:2px 5px;border-radius:2px}
+.job .what{flex:1;padding:10px 12px;display:flex;flex-direction:column;gap:3px}
+</style>
+<section id="v-home">
+  <div class="top">
+    <div style="flex:1"><div class="eyebrow" id="today"></div><h1 class="h1">Fleet overview</h1></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><span>FLEET STATUS</span><span id="fleetTotal"></span></div>
+    <div class="gauge"><div class="gauge-body" id="gauge"></div><div class="gauge-tip"></div></div>
+    <div id="statusRows" style="margin-top:8px"></div>
+  </div>
+  <div id="overdueBox"></div>
+  <div class="sec"><span>Next 7 days</span><button id="seeSchedule" class="eyebrow" style="all:unset;cursor:pointer;font:600 11px var(--mono);letter-spacing:.12em;color:var(--ink);padding:8px 0">FULL SCHEDULE ›</button></div>
+  <div id="upcoming"></div>
+</section>
+
+<!-- ===== PART 4: UNITS list ===== -->
+<style>
+.ubar{position:sticky;top:34px;z-index:3;background:var(--bg);padding:16px 18px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.search{display:flex;align-items:center;gap:10px;height:52px;padding:0 14px;background:var(--card);border:2px solid var(--ink);border-radius:4px}
+.search input{flex:1;border:0;outline:0;background:transparent;font:500 16px var(--sans)}
+.chips{display:flex;gap:6px;overflow-x:auto;margin:0 -18px;padding:0 18px;scrollbar-width:none}
+.fchip{flex:none;display:flex;align-items:center;gap:6px;height:44px;padding:0 12px;border-radius:4px;border:1px solid var(--line);background:var(--card);font:600 14px var(--sans);cursor:pointer}
+.fchip.on{background:var(--ink);color:var(--bg);border:2px solid var(--ink)}
+.fchip .n{font:600 11px var(--mono);opacity:.75}
+.ulist{padding:12px 18px 20px;display:flex;flex-direction:column;gap:10px}
+.ucard{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:0;text-align:left;cursor:pointer;width:100%}
+.ucard:hover{border-color:var(--ink)}
+.ucard .head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px 10px;flex-wrap:wrap}
+.ucard .row{border-top:1px solid var(--hair)}
+.ucard .foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--hair);background:light-dark(#F7F8F9,#1A1F25);border-radius:0 0 6px 6px}
+</style>
+<section id="v-units" class="hidden">
+  <div class="ubar">
+    <div style="display:flex;align-items:baseline;justify-content:space-between"><h1 class="h1" style="margin:0">Units</h1><span class="eyebrow" id="unitCount"></span></div>
+    <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="color:var(--mute)"><circle cx="10" cy="10" r="6"/><path d="M15 15l5 5"/></svg><input id="q" type="search" placeholder="Serial, client or site" aria-label="Search units"></label>
+    <div class="chips" id="filters"></div>
+  </div>
+  <div id="sampleNote"></div>
+  <div class="ulist" id="ulist"></div>
+</section>
+
+<!-- ===== PART 5: UNIT DETAIL (nameplate + cards) ===== -->
+<style>
+.back{display:flex;align-items:center;gap:4px;height:56px;padding:0 8px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.back button{width:48px;height:48px;border:0;background:none;font:400 34px/1 sans-serif;cursor:pointer}
+.np{position:relative;margin:0 18px 16px;background:linear-gradient(180deg,#EEF0F2,#D6DADF);border:1px solid #8C949E;border-radius:6px;box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(0,0,0,.12);padding:14px 16px 12px;color:#262B31}
+.np .rivet{position:absolute;width:7px;height:7px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,#8C949E)}
+.np .brand{display:flex;justify-content:space-between;padding:0 6px 8px;border-bottom:1px solid #8C949E;font:700 12px var(--disp);letter-spacing:.14em}
+.np .sn{font:600 clamp(24px,8vw,34px)/1 var(--mono);letter-spacing:.14em;text-shadow:0 1px 0 rgba(255,255,255,.95),0 -1px 0 rgba(0,0,0,.15);overflow-wrap:anywhere}
+.np .specs{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #8C949E;border-bottom:1px solid #8C949E}
+.np .specs div{padding:6px;display:flex;flex-direction:column;gap:2px}
+.np .specs div+div{border-left:1px solid #8C949E}
+.np .k{font:600 8px var(--mono);letter-spacing:.12em;color:#4A525C}
+.np .v{font:600 13px var(--mono)}
+.np .chip.c-ok{color:#17803F;background:#E1F1E6}.np .chip.c-due{color:#B45309;background:#FDEBD3}.np .chip.c-bad{color:#B42318;background:#FBE2DF}.np .chip.c-info{color:#1D5FB4;background:#E0EAF7}.np .chip.c-stock{color:#4A525C;background:#E7E9EC}
+.bar{height:10px;border:1px solid var(--rule);border-radius:2px;padding:1px;display:flex}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;padding:12px 14px 14px}
+.seg button{min-height:48px;border:1px solid var(--line);border-radius:4px;background:var(--card);font:600 13px var(--sans);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;padding:4px 6px;text-align:center}
+.seg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tl{padding:6px 14px 10px}
+.tl-i{display:flex;gap:12px}
+.tl-i .dot{display:flex;flex-direction:column;align-items:center;width:14px;flex:none;padding-top:12px}
+.tl-i .dot i{width:10px;height:10px;border-radius:50%;background:var(--mute)}
+.tl-i .dot s{flex:1;width:1px;background:var(--line);margin-top:4px}
+.tl-i:first-child .dot i{background:var(--ink)}
+.tl-i:last-child .dot s{opacity:0}
+.tl-i>div:last-child{padding:8px 0 12px;display:flex;flex-direction:column;gap:2px}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);padding:12px 18px calc(16px + env(safe-area-inset-bottom))}
+.dock>div{max-width:524px;margin:0 auto;display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+</style>
+<section id="v-detail" class="hidden"></section>
+
+<!-- ===== PART 6: ADD / EDIT form ===== -->
+<style>
+.form{padding:0 18px;display:grid;gap:14px}
+.form label{display:flex;flex-direction:column;gap:6px;font:600 11px var(--mono);letter-spacing:.1em}
+.form input,.form select,.form textarea{min-height:52px;padding:10px 12px;border:2px solid var(--ink);border-radius:4px;background:var(--card);font:500 16px var(--sans);letter-spacing:0;outline:0}
+.form textarea{resize:vertical}
+.form .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+.req{color:var(--bad-fg)}
+</style>
+<section id="v-form" class="hidden">
+  <div class="back"><button type="button" id="formBack" aria-label="Back">‹</button><span class="eyebrow" id="formCrumb">UNITS / ADD</span></div>
+  <form class="form" id="form">
+    <label>SERIAL NO. <span class="req">*</span><input name="serial" required autocapitalize="characters" placeholder="NT5K-0012"></label>
+    <div class="two">
+      <label>MODEL<input name="model" placeholder="NaStor 5K"></label>
+      <label>CAPACITY (kWh)<input name="kwh" type="number" step="0.01" inputmode="decimal"></label>
+    </div>
+    <label>STATUS<select name="status" id="statusSelect"></select></label>
+    <label>CLIENT<input name="client"></label>
+    <label>SITE / ADDRESS<input name="site"></label>
+    <label>CLIENT CONTACT<input name="contact" placeholder="Name · role"></label>
+    <div class="two">
+      <label>DEPLOYED ON<input name="deployed" type="date"></label>
+      <label>RETRIEVE BY<input name="retrieveBy" type="date"></label>
+    </div>
+    <label>NOTES<textarea name="notes" rows="3"></textarea></label>
+    <button type="button" class="btn danger hidden" id="deleteBtn">Delete unit</button>
+    <div class="dock"><div style="grid-template-columns:1fr 1.4fr"><button type="button" class="btn" id="cancelBtn">Cancel</button><button class="btn primary" type="submit">Save unit</button></div></div>
+  </form>
+</section>
+
+<!-- ===== PART 6B: CHECKLIST (run it at the site) — Lesson 3 ===== -->
+<style>
+.chead{background:var(--card);border-bottom:1px solid var(--line);padding:4px 8px 14px}
+.chead .back{border:0;margin:0;height:auto;align-items:center}
+.ctitle{font:700 24px/1 var(--disp);text-transform:uppercase}
+.prog{display:flex;gap:3px;height:12px}
+.prog i{flex:1;border-radius:1px;background:light-dark(#DADDE1,#2A3038)}
+.prog i.done{background:var(--ink)}.prog i.cur{background:var(--sodium)}
+.crow{display:flex;gap:14px;align-items:flex-start;width:100%;min-height:60px;padding:14px 18px;border:0;border-bottom:1px solid var(--hair);background:var(--card);text-align:left;cursor:pointer}
+.crow.safe{background:light-dark(#FFFBEA,#211D0E)}
+.crow.done{background:light-dark(#F7F8F9,#12161A)}
+.crow.done .txt{color:var(--faint);text-decoration:line-through;text-decoration-thickness:1px}
+.box{width:30px;height:30px;flex:none;border:2px solid var(--mute);border-radius:4px;display:flex;align-items:center;justify-content:center;font:700 17px sans-serif;color:#fff}
+.crow.safe .box{border-color:var(--ink)}
+.crow.done .box{background:#17803F;border-color:#17803F}
+.txt{font:500 16px/1.35 var(--sans)}
+.haz{display:inline-flex;align-items:center;height:18px;padding:0 5px;background:repeating-linear-gradient(-45deg,#FFC20E 0 4px,#14171A 4px 8px);border-radius:2px}
+.haz span{background:#FFC20E;padding:1px 4px;font:700 9px var(--mono);letter-spacing:.1em;color:#14171A}
+.sigpad{position:relative;height:160px;border:2px dashed #8C949E;border-radius:4px;background:#FAFAFB;touch-action:none}
+.sigpad canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.sigpad .line{position:absolute;left:16px;right:16px;bottom:34px;border-top:1px solid #14171A;pointer-events:none}
+.sigpad .hint{position:absolute;left:16px;bottom:12px;font:600 10px var(--mono);letter-spacing:.1em;color:#6B7380;pointer-events:none}
+.sigpad button{position:absolute;top:6px;right:6px;height:36px;padding:0 10px;border:1px solid #C9CED4;background:#fff;color:#14171A;border-radius:3px;font:600 11px var(--mono);cursor:pointer}
+.field{display:flex;flex-direction:column;gap:6px;font:600 11px var(--mono);letter-spacing:.1em}
+.field input{min-height:52px;padding:10px 12px;border:2px solid var(--ink);border-radius:4px;background:var(--card);font:500 16px var(--sans);letter-spacing:0}
+.tick{display:flex;align-items:center;gap:10px;min-height:48px;font:500 15px var(--sans);cursor:pointer}
+.tick input{width:24px;height:24px;flex:none;accent-color:#14171A}
+.btn:disabled{background:light-dark(#DADDE1,#2A3038);border-color:light-dark(#DADDE1,#2A3038);color:var(--mute);cursor:not-allowed}
+</style>
+<section id="v-check" class="hidden"></section>
+
+<!-- ===== PART 6C: CHECKLIST EDITOR — change the steps yourself ===== -->
+<style>
+.erow{display:grid;grid-template-columns:28px 1fr;gap:10px;padding:12px 14px;border-top:1px solid var(--hair)}
+.erow .num{font:600 12px var(--mono);color:var(--faint);padding-top:16px}
+.erow textarea{width:100%;min-height:52px;padding:10px 12px;border:2px solid var(--ink);border-radius:4px;background:var(--card);font:500 16px/1.35 var(--sans);resize:vertical}
+.etools{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.etools button{min-height:44px;min-width:44px;padding:0 10px;border:1px solid var(--line);border-radius:4px;background:var(--card);font:600 12px var(--mono);cursor:pointer}
+.etools button.on{background:#FFC20E;color:#14171A;border-color:#14171A}
+.etools button.del{margin-left:auto;color:var(--bad-fg)}
+.etools button:disabled{opacity:.35;cursor:default}
+</style>
+<section id="v-edit" class="hidden"></section>
+
+<!-- ===== PART 6D: SITE VISIT REPORT — Lesson 4 ===== -->
+<style>
+.rd{padding:12px 14px;border-bottom:1px solid var(--hair);display:flex;flex-direction:column;gap:8px}
+.rd-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font:600 11px var(--mono);letter-spacing:.1em}
+.stepper{display:flex;border:2px solid var(--ink);border-radius:4px;overflow:hidden;height:60px;background:var(--card)}
+.stepper button{width:64px;flex:none;border:0;background:light-dark(#F3F4F5,#1F252B);font:500 30px var(--mono);cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.stepper button:active{background:light-dark(#DADDE1,#2A3038)}
+.stepper button:first-child{border-right:1px solid var(--line)}.stepper button:last-of-type{border-left:1px solid var(--line)}
+.stepper label{flex:1;display:flex;align-items:center;justify-content:center;gap:6px}
+.stepper input{width:5ch;border:0;outline:0;background:transparent;text-align:right;font:600 30px var(--mono);padding:0}
+.stepper span{font:500 15px var(--mono);color:var(--mute)}
+.cells{flex:1;display:flex;gap:3px;padding:3px;border:2px solid var(--rule);border-radius:3px;height:26px}
+.cells i{flex:1;border-radius:1px;background:light-dark(#E1E4E8,#2A3038)}
+.cond{display:grid;grid-template-columns:repeat(3,1fr);margin:12px 14px 10px;border:2px solid var(--ink);border-radius:4px;overflow:hidden}
+.cond button{height:52px;border:0;background:var(--card);font:600 15px var(--sans);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.cond button+button{border-left:1px solid var(--line)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 14px}
+.tags button{min-height:44px;padding:0 12px;border-radius:4px;border:1px solid var(--line);background:var(--card);font:500 14px var(--sans);cursor:pointer}
+.tags button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tags button.qp{border-style:dashed;border-color:var(--faint);min-height:40px;font-size:13px}
+.phgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 14px 14px}
+.ph{position:relative;aspect-ratio:1;border-radius:4px;overflow:hidden;background:repeating-linear-gradient(-45deg,light-dark(#E4E7EA,#1F252B) 0 6px,light-dark(#EEF0F2,#161A1F) 6px 12px);border:1px solid var(--line)}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph button{position:absolute;top:4px;right:4px;width:36px;height:36px;border:0;border-radius:3px;background:rgba(20,23,26,.8);color:#fff;font:600 16px sans-serif;cursor:pointer}
+.addph{aspect-ratio:1;border:2px dashed var(--ink);border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer}
+.addph input{position:absolute;width:1px;height:1px;opacity:0}
+.addph:focus-within{outline:3px solid var(--sodium)}
+.warnbox{margin:0 18px 14px;padding:12px 14px;border:2px solid var(--bad-fg);background:var(--bad-bg);border-radius:6px;display:flex;flex-direction:column;gap:6px}
+.lr{background:#14171A;color:#F2F4F6;border-radius:6px;margin:0 18px 14px;padding:12px 14px 14px;display:flex;flex-direction:column;gap:12px}
+.lr .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid #3A414A;border-radius:4px}
+.lr .g3>div{padding:10px;display:flex;flex-direction:column;gap:4px}.lr .g3>div+div{border-left:1px solid #3A414A}
+.lr b{font:600 clamp(20px,6vw,26px)/1 var(--mono)}.lr small{font-size:13px;color:#A3ACB7}
+.lim{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px 14px 14px}
+.lim label{display:flex;flex-direction:column;gap:6px;font:600 10px var(--mono);letter-spacing:.1em}
+.lim input{min-height:48px;padding:8px 12px;border:2px solid var(--ink);border-radius:4px;background:var(--card);font:600 17px var(--mono)}
+</style>
+<section id="v-report" class="hidden"></section>
+
+<!-- ===== PART 6E: CLIENT FEEDBACK — Lesson 5 ===== -->
+<style>
+.fbwrap{padding:20px 18px 0;display:flex;flex-direction:column;gap:20px}
+.fbhead{display:flex;flex-direction:column;gap:6px;border-bottom:2px solid var(--ink);padding-bottom:14px}
+.fbhead h2{margin:0;font:700 30px/1.05 var(--disp);text-transform:uppercase;text-wrap:balance}
+.rate{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.rate button{height:64px;border-radius:4px;border:2px solid var(--ink);background:var(--card);font:600 26px var(--mono);cursor:pointer}
+.rate button.on{background:var(--ink);color:var(--sodium)}
+.yn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:2px solid var(--ink);border-radius:4px;overflow:hidden}
+.yn button{height:52px;border:0;background:var(--card);font:600 15px var(--sans);cursor:pointer}
+.yn button+button{border-left:1px solid var(--line)}
+.yn button.on{background:var(--ink);color:var(--bg)}
+.fbq{display:flex;flex-direction:column;gap:8px}
+.fbq>span{font:500 16px/1.35 var(--sans)}
+.big{width:100%;min-height:150px;padding:12px;border:2px solid var(--ink);border-radius:4px;background:var(--card);font:400 16px/1.5 var(--sans);resize:vertical}
+.bul{margin:4px 0 0;padding-left:20px;font:400 15px/1.45 var(--sans)}
+.bul li{margin-bottom:3px}
+.fbitem{padding:14px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:6px}
+.stars{font:600 13px var(--mono);letter-spacing:.06em}
+.typeseg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.typeseg button{min-height:44px;border:1px solid var(--line);border-radius:4px;background:var(--card);font:600 13px var(--sans);cursor:pointer}
+.typeseg button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+</style>
+<section id="v-feedback" class="hidden"></section>
+<section id="v-fblist" class="hidden"></section>
+
+<!-- ===== PART 6F: SCHEDULE + CALENDAR — Lesson 6 ===== -->
+<style>
+.wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.wk button{height:62px;border:0;border-radius:4px;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;padding:0}
+.wk button.on{background:var(--ink);color:var(--bg)}
+.wk small{font:600 10px var(--mono);opacity:.75}.wk b{font:700 20px/1 var(--disp)}.wk i{font:700 9px/1 sans-serif;font-style:normal;height:9px;color:var(--sodium)}
+.wk button:not(.on) i{color:light-dark(#14171A,#FFC20E)}
+.sj{display:flex;align-items:stretch;min-height:78px;background:var(--card);border:1px solid var(--line);border-radius:6px;margin:0 18px 8px}
+.sj.late{border:2px solid var(--bad-fg)}
+.sj.dl{border-style:dashed}
+.sj .t{width:66px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-right:1px solid var(--hair)}
+.sj .t b{font:600 15px var(--mono)}
+.sj .m{flex:1;padding:10px 12px;display:flex;flex-direction:column;gap:2px;text-align:left;border:0;background:none;cursor:pointer}
+.bell{width:60px;flex:none;border:0;border-left:1px solid var(--hair);background:none;border-radius:0 6px 6px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;color:var(--mute);font:600 9px var(--mono)}
+.bell.on{background:#FFC20E;color:#14171A}
+.t-dep{background:var(--ok-bg);color:var(--ok-fg)}.t-ret{background:var(--due-bg);color:var(--due-fg)}.t-vis{background:var(--info-bg);color:var(--info-fg)}
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(10,13,16,.55);display:flex;align-items:flex-end;justify-content:center}
+.sheet>div{width:100%;max-width:560px;background:var(--card);border-radius:10px 10px 0 0;padding:18px 18px calc(22px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;max-height:90vh;overflow:auto}
+.jl{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-top:1px solid var(--hair)}
+.jl .acts{display:flex;gap:6px}
+.jl .acts button{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:4px;background:var(--card);font:600 12px var(--mono);cursor:pointer}
+</style>
+<section id="v-schedule" class="hidden"></section>
+<section id="v-job" class="hidden"></section>
+<div class="sheet hidden" id="sheet" role="dialog" aria-modal="true" aria-label="Add to calendar"><div id="sheetBody"></div></div>
+
+<!-- ===== PART 7: MORE — checklist settings + backup ===== -->
+<style>
+#v-backup textarea{display:block;width:calc(100% - 28px);margin:0 14px;min-height:130px;padding:10px 12px;border:2px solid var(--ink);border-radius:4px;background:var(--card);font:400 12px/1.4 var(--mono)}
+#v-backup p{margin:12px 14px;font:400 15px/1.45 var(--sans);color:var(--mute)}
+.btnrow{display:grid;gap:8px;padding:12px 14px 14px}
+</style>
+<section id="v-backup" class="hidden">
+  <div class="top"><div><div class="eyebrow">SETTINGS &amp; DATA</div><h1 class="h1">More</h1></div></div>
+  <div class="card">
+    <div class="card-h"><span>CHECKLISTS</span><span id="tplCount"></span></div>
+    <p>Add, remove, reword or reorder the steps of your deployment and retrieval checklists. Changes apply to the next checklist you start.</p>
+    <div class="btnrow"><button class="btn small" id="openEditor">Edit checklist steps</button></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><span>READING LIMITS</span><span style="color:var(--mute)">USED IN VISIT REPORTS</span></div>
+    <p>Readings outside these limits are flagged in red. The starting values are placeholders, so set them to your units' spec.</p>
+    <div class="lim" id="limits"></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><span>CLIENT FEEDBACK</span><span id="fbCount" style="color:var(--mute)"></span></div>
+    <p>Every rating and comment from every unit, in one list. Copy it all as text to share with your team or the R&amp;D lab.</p>
+    <div class="btnrow"><button class="btn small" id="openFbList">View all feedback</button></div>
+    <div class="card-h" style="border-top:1px solid var(--hair)"><span>FEEDBACK QUESTIONS</span><span style="color:var(--mute)">YES · PARTLY · NO</span></div>
+    <div id="fbqEdit"></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><span>CALENDAR REMINDERS</span><span style="color:var(--mute)">FOR .ICS FILES</span></div>
+    <p>When you add a job to your phone's calendar with a calendar file, it comes with these alarms. Google Calendar links use your calendar's own default alert instead.</p>
+    <div id="calSet" style="padding:0 14px 14px"></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><span>INSTALL AS PHONE APP</span><span id="installTag" style="color:var(--mute)"></span></div>
+    <div id="installBody"></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><span>BACKUP AND RESTORE</span><span id="lastBackup"></span></div>
+    <p>Everything is stored only on this phone. A <b style="color:var(--ink)">backup file</b> holds all your units, checklists, reports, <b style="color:var(--ink)">photos</b>, feedback and settings. Save one regularly to Google Drive or email it to yourself. It's also how you move your data into the installed app.</p>
+    <div class="btnrow" id="dlRow"><button class="btn primary" id="dlBackup">Download backup file</button></div>
+    <div class="btnrow" style="padding-top:0"><label class="btn small" style="position:relative">Restore from backup file<input type="file" id="restoreFile" accept=".json,application/json" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label></div>
+    <div id="restorePreview"></div>
+    <p id="backupMsg" role="status" style="color:var(--ink)"></p>
+    <details style="border-top:1px solid var(--hair);margin:0;padding:0 14px 6px">
+      <summary style="min-height:48px;display:flex;align-items:center;font:600 12px var(--mono);letter-spacing:.08em;cursor:pointer">COPY-PASTE BACKUP (NO PHOTOS)</summary>
+      <p style="margin:4px 0 10px">For when file saving isn't available. Photos aren't included.</p>
+      <div class="btnrow" style="padding:0 0 10px"><button class="btn small" id="copyBtn">Copy backup text</button></div>
+      <textarea id="backupText" placeholder="To restore, paste a backup here" style="margin:0;width:100%"></textarea>
+      <div class="btnrow" style="padding:10px 0"><button class="btn small" id="restoreBtn">Restore from pasted text</button></div>
+    </details>
+  </div>
+</section>
+
+</div>
+
+<!-- ===== PART 8: Bottom navigation ===== -->
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav>div{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);align-items:start;padding-top:8px;height:78px}
+nav button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:52px;border:0;background:none;color:var(--mute);font:500 11px var(--sans);cursor:pointer}
+nav button.on{color:var(--ink);font-weight:700}
+nav button.on::before{content:"";position:absolute;top:-9px;width:32px;height:3px;background:light-dark(#14171A,#FFC20E)}
+nav .fab{width:60px;height:60px;margin:-22px auto 0;border-radius:6px;background:var(--sodium);border:2px solid var(--charcoal);color:var(--charcoal)}
+body.in-detail nav,body.in-form nav,body.in-check nav,body.in-edit nav,body.in-report nav,body.in-feedback nav,body.in-job nav{display:none}
+</style>
+<nav aria-label="Main">
+  <div>
+    <button data-go="home"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Home</button>
+    <button data-go="units"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="5"/><rect x="3" y="14" width="18" height="5"/></svg>Units</button>
+    <button class="fab" data-go="add" aria-label="Add unit"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button data-go="schedule"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Schedule</button>
+    <button data-go="backup"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>More</button>
+  </div>
+</nav>
+
+<script>
+{
+// ===================================================================
+// STEP A: Status definitions (glyph + colour class, from the design)
+// "overdue" is never stored. It is CALCULATED from the retrieve-by date.
+// ===================================================================
+const STORAGE_KEY = "nascent-field-units-v1";       // same as Lesson 1, so your data carries over
+const BACKUP_KEY  = "nascent-field-units-lastbackup";
+const ST = {
+  stock:     { label: "In stock",          g: "○", c: "stock" },
+  deployed:  { label: "Deployed",          g: "●", c: "ok" },
+  due:       { label: "Due for retrieval", g: "▲", c: "due" },
+  overdue:   { label: "Overdue",           g: "■", c: "bad" },
+  inspect:   { label: "For inspection",    g: "■", c: "bad" },
+  retrieved: { label: "Retrieved",         g: "◆", c: "info" }
+};
+const STORED = ["stock", "deployed", "due", "retrieved", "inspect"];   // the ones you can pick
+
+// ===================================================================
+// STEP B: Small helpers for dates and safe text
+// ===================================================================
+const pad = n => String(n).padStart(2, "0");
+function today() { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+function parse(s) { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }   // local date, not UTC
+const MON = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+function fmt(s) { if (!s) return "—"; const d = parse(s); return pad(d.getDate()) + " " + MON[d.getMonth()] + " " + d.getFullYear(); }
+function daysFromToday(s) { return Math.round((parse(s) - parse(today())) / 864e5); }
+function isoWeek(d) { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 864e5 + 1) / 7); }
+function esc(v) { return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+// The status to SHOW: a deployed or due unit past its date becomes "overdue"
+function shownStatus(u) {
+  const out = u.status === "deployed" || u.status === "due";
+  return out && u.retrieveBy && u.retrieveBy < today() ? "overdue" : u.status;
+}
+const chip = key => `<span class="chip c-${ST[key].c}"><small>${ST[key].g}</small>${ST[key].label}</span>`;
+
+// ===================================================================
+// STEP C: Data — load, save, sample units
+// ===================================================================
+const SAMPLE = [
+  { serial: "NT10K-0003", model: "NaStor 10K", kwh: 10.24, status: "due", client: "Batangas Agri-Coop", site: "Lipa, Batangas", contact: "", deployed: "2026-08-28", retrieveBy: "2026-11-28", notes: "" },
+  { serial: "NT5K-0009", model: "NaStor 5K", kwh: 5.12, status: "deployed", client: "Mercado Cold Storage", site: "Sto. Tomas, Batangas", contact: "Liza Mercado · Owner", deployed: "2026-09-02", retrieveBy: "2026-12-02", notes: "" },
+  { serial: "NT5K-0012", model: "NaStor 5K", kwh: 5.12, status: "due", client: "Laguna Precision Parts Inc.", site: "Lot 14, Light Industry & Science Park, Calamba, Laguna", contact: "Engr. Ramon Dizon · Facilities", deployed: "2026-09-09", retrieveBy: "2026-12-09", notes: "Mounted indoors beside inverter." },
+  { serial: "NT10K-0011", model: "NaStor 10K", kwh: 10.24, status: "deployed", client: "Tanauan Rice Mill", site: "Tanauan, Batangas", contact: "", deployed: "2026-10-15", retrieveBy: "2027-01-15", notes: "" },
+  { serial: "NT5K-0027", model: "NaStor 5K", kwh: 5.12, status: "deployed", client: "San Pablo Dental Clinic", site: "San Pablo, Laguna", contact: "", deployed: "2026-11-28", retrieveBy: "2027-02-28", notes: "" },
+  { serial: "NT10K-0008", model: "NaStor 10K", kwh: 10.24, status: "inspect", client: "Returned from Sta. Rosa, Laguna", site: "Warehouse · Biñan", contact: "", deployed: "", retrieveBy: "", notes: "Enclosure dent on left side." },
+  { serial: "NT5K-0019", model: "NaStor 5K", kwh: 5.12, status: "retrieved", client: "Cabuyao Water Station", site: "Cabuyao, Laguna", contact: "", deployed: "2026-08-01", retrieveBy: "2026-11-27", notes: "" },
+  { serial: "NT5K-0031", model: "NaStor 5K", kwh: 5.12, status: "stock", client: "", site: "Warehouse · Biñan", contact: "", deployed: "", retrieveBy: "", notes: "QC passed 01 Dec." }
+].map((u, i) => ({ ...u, id: "s" + i, sample: true, history: [{ date: "2026-12-01", text: "Added as " + ST[u.status].label }] }));
+
+let units = [];
+function load() {
+  try { const saved = localStorage.getItem(STORAGE_KEY); if (saved) { units = JSON.parse(saved); return; } } catch (e) {}
+  units = SAMPLE.map(u => ({ ...u, history: [...u.history] }));
+}
+let saveFailed = false;   // true if the last save didn't fit (storage full or blocked)
+function save() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(units)); saveFailed = false; }
+  catch (e) { saveFailed = true; }
+  renderStrip();
+}
+const byId = id => units.find(u => u.id === id);
+
+// ===================================================================
+// STEP D: Switching screens
+// ===================================================================
+let view = "home", filter = "all", currentId = null;
+function go(name, id) {
+  view = name; currentId = id ?? currentId;
+  for (const v of ["home", "units", "detail", "form", "backup", "check", "edit", "report", "feedback", "fblist", "schedule", "job"]) document.getElementById("v-" + v).classList.toggle("hidden", v !== name);
+  for (const v of ["detail", "form", "check", "edit", "report", "feedback", "job"]) document.body.classList.toggle("in-" + v, name === v);
+  // Highlight the right tab. The Units screen belongs to "Due" when the Due filter is on.
+  const tab = name === "fblist" ? "backup" : name;
+  document.querySelectorAll("nav [data-go]").forEach(b => b.classList.toggle("on", b.dataset.go === tab));
+  render();
+  window.scrollTo(0, 0);
+}
+
+// ===================================================================
+// STEP E: Drawing each screen from the data
+// ===================================================================
+function render() {
+  renderStrip();
+  if (view === "home") renderHome();
+  if (view === "units") renderUnits();
+  if (view === "detail") renderDetail();
+  if (view === "backup") renderBackup();
+  if (view === "check") renderCheck();
+  if (view === "edit") renderEdit();
+  if (view === "report") renderReport();
+  if (view === "feedback") renderFeedback();
+  if (view === "fblist") renderFbList();
+  if (view === "schedule") renderSchedule();
+  if (view === "job") renderJobForm();
+}
+
+function renderStrip() {
+  let last = null; try { last = localStorage.getItem(BACKUP_KEY); } catch (e) {}
+  const left = document.getElementById("stripLeft");
+  if (left) left.textContent = !navigator.onLine ? "OFFLINE · SAVED ON THIS PHONE" : "SAVED ON THIS DEVICE";
+  const right = document.getElementById("stripRight");
+  right.textContent = saveFailed ? "■ NOT SAVED · STORAGE FULL" : last ? "BACKUP " + fmt(last) : "NO BACKUP YET";
+  right.style.color = saveFailed ? "#FF6B5E" : "";
+}
+
+function renderHome() {
+  const d = new Date(), DOW = ["SUN","MON","TUE","WED","THU","FRI","SAT"];
+  document.getElementById("today").textContent = DOW[d.getDay()] + " " + fmt(today()) + " · WEEK " + isoWeek(d);
+  document.getElementById("fleetTotal").textContent = units.length + (units.length === 1 ? " UNIT" : " UNITS");
+
+  const shown = units.map(shownStatus);
+  const overdueN = shown.filter(s => s === "overdue").length;
+  const rows = STORED.map(k => ({ k, n: k === "due" ? shown.filter(s => s === "due" || s === "overdue").length : shown.filter(s => s === k).length }));
+
+  // The battery gauge: each status gets a slice as wide as its count
+  document.getElementById("gauge").innerHTML = units.length
+    ? rows.filter(r => r.n).map(r => `<div style="flex:${r.n};background:var(--${ST[r.k].c}-fg)" title="${ST[r.k].label}"></div>`).join("")
+    : "";
+  document.getElementById("statusRows").innerHTML = rows.map(r => `
+    <button class="srow" data-filter="${r.k}">
+      <span class="g" style="color:var(--${ST[r.k].c}-fg)">${ST[r.k].g}</span>
+      <span style="font:500 16px var(--sans)">${ST[r.k].label}</span>
+      ${r.k === "due" && overdueN ? `<span class="mono" style="font-size:11px;font-weight:600;color:var(--bad-fg)">${overdueN} OVERDUE</span>` : ""}
+      <span class="n">${pad(r.n)}</span>
+    </button>`).join("");
+
+  // Red overdue box, only when something is overdue
+  const late = units.filter(u => shownStatus(u) === "overdue").sort((a, b) => a.retrieveBy.localeCompare(b.retrieveBy));
+  document.getElementById("overdueBox").innerHTML = late.length ? `
+    <div class="alert">
+      <div class="alert-h"><span style="font-size:11px">■</span>${late.length} Overdue ${late.length === 1 ? "retrieval" : "retrievals"}</div>
+      ${late.map(u => `<button class="arow" data-id="${esc(u.id)}">
+        <span style="flex:1;display:flex;flex-direction:column;gap:3px"><span class="mono" style="font-weight:600;letter-spacing:.08em">${esc(u.serial)}</span><span style="font-size:13px;color:var(--mute)">${esc(u.client)} · ${esc(u.site)}</span></span>
+        <span class="mono" style="font:700 13px var(--mono);color:var(--bad-fg)">+${-daysFromToday(u.retrieveBy)} D</span><span style="font-size:22px">›</span>
+      </button>`).join("")}
+    </div>` : "";
+
+  // Lesson 6: the next 7 days come from the schedule (planned jobs + retrieve-by dates)
+  document.getElementById("upcoming").innerHTML = homeSchedule();
+}
+
+function renderUnits() {
+  const q = document.getElementById("q").value.trim().toLowerCase();
+  const matchQ = u => !q || [u.serial, u.client, u.site, u.model].join(" ").toLowerCase().includes(q);
+  const matchF = (u, f) => f === "all" || shownStatus(u) === f || (f === "due" && shownStatus(u) === "overdue");
+  const FILTERS = [["all", "All"], ["overdue", "Overdue"], ["due", "Due"], ["deployed", "Deployed"], ["inspect", "Inspection"], ["retrieved", "Retrieved"], ["stock", "In stock"]];
+
+  document.getElementById("filters").innerHTML = FILTERS.map(([k, l]) => {
+    const n = units.filter(u => matchQ(u) && matchF(u, k)).length;
+    const g = k === "all" ? "" : `<span style="font-size:10px;color:${filter === k ? "inherit" : `var(--${ST[k].c}-fg)`}">${ST[k].g}</span>`;
+    return `<button class="fchip ${filter === k ? "on" : ""}" data-f="${k}">${g}${l}<span class="n">${n}</span></button>`;
+  }).join("");
+
+  const list = units.filter(u => matchQ(u) && matchF(u, filter))
+    .sort((a, b) => (a.retrieveBy || "9999").localeCompare(b.retrieveBy || "9999"));
+  document.getElementById("unitCount").textContent = list.length + " OF " + units.length;
+
+  const samples = units.filter(u => u.sample).length;
+  document.getElementById("sampleNote").innerHTML = samples
+    ? `<p class="note" style="margin-top:12px">${samples} sample units are shown so you can try things out.<button id="clearSamples">Remove samples</button></p>` : "";
+
+  document.getElementById("ulist").innerHTML = list.length ? list.map(u => {
+    const s = shownStatus(u);
+    const out = u.status === "deployed" || u.status === "due";
+    const late = s === "overdue" ? " · " + -daysFromToday(u.retrieveBy) + " D LATE" : "";
+    const dateLabel = out ? "RETRIEVE BY" : "LAST UPDATE";
+    const date = out ? fmt(u.retrieveBy) + late : fmt((u.history.at(-1) || {}).date);
+    const color = s === "overdue" ? "var(--bad-fg)" : s === "due" ? "var(--due-fg)" : "var(--ink)";
+    return `<button class="ucard" data-id="${esc(u.id)}">
+      <div class="head"><span class="plate">${esc(u.serial)}</span>${chip(s)}</div>
+      <div class="grid2 row"><div class="cell"><span class="lbl">MODEL</span><span style="font:500 14px var(--sans)">${esc(u.model || "—")}</span></div>
+        <div class="cell"><span class="lbl">CAPACITY</span><span class="mono" style="font-weight:600;font-size:14px">${u.kwh !== "" && u.kwh != null ? esc(u.kwh) + " kWh" : "—"}</span></div></div>
+      <div class="cell row"><span class="lbl">CLIENT · SITE</span><span style="font:500 14px var(--sans)">${esc(u.client || "No client")}</span><span style="font-size:13px;color:var(--mute)">${esc(u.site || "No site")}</span></div>
+      <div class="foot"><span class="lbl">${dateLabel}</span><span class="mono" style="font-weight:600;font-size:13px;color:${color}">${esc(date)}</span></div>
+    </button>`;
+  }).join("") : `<div class="empty">${units.length ? "NO UNITS MATCH" : "NO UNITS YET · TAP + TO ADD ONE"}</div>`;
+}
+
+function renderDetail() {
+  const u = byId(currentId);
+  if (!u) { go("units"); return; }
+  const s = shownStatus(u);
+  const out = u.status === "deployed" || u.status === "due";
+  let when = "";
+  if (out && u.retrieveBy) { const n = daysFromToday(u.retrieveBy); when = n < 0 ? -n + " D LATE" : n === 0 ? "TODAY" : "IN " + n + " DAYS"; }
+
+  // Days-on-site bar: how far through the deployment period we are
+  let progress = "";
+  if (u.deployed && u.retrieveBy) {
+    const total = Math.max(1, Math.round((parse(u.retrieveBy) - parse(u.deployed)) / 864e5));
+    const gone = Math.max(0, Math.round((parse(today()) - parse(u.deployed)) / 864e5));
+    const pct = Math.min(100, gone / total * 100);
+    progress = `<div style="padding:4px 14px 14px;display:flex;flex-direction:column;gap:6px">
+      <div style="display:flex;justify-content:space-between" class="lbl"><span>DAYS ON SITE</span><span>${gone} / ${total}</span></div>
+      <div class="bar"><div style="width:${pct}%;background:${pct >= 100 ? "var(--bad-fg)" : pct >= 85 ? "var(--due-fg)" : "var(--ok-fg)"}"></div></div></div>`;
+  }
+  const maps = u.site ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(u.site)}` : "";
+  const rivets = ["top:7px;left:7px", "top:7px;right:7px", "bottom:7px;left:7px", "bottom:7px;right:7px"].map(p => `<span class="rivet" style="${p}"></span>`).join("");
+
+  document.getElementById("v-detail").innerHTML = `
+    <div class="back"><button id="detailBack" aria-label="Back">‹</button><span class="eyebrow" style="flex:1">UNITS / DETAIL</span><button id="editBtn" class="mono" style="width:auto;padding:0 14px;font:600 12px var(--mono);letter-spacing:.1em;border:1px solid var(--line);border-radius:4px;height:44px;background:var(--card)">EDIT</button></div>
+    <div class="np">${rivets}
+      <div class="brand"><span>NASCENT TECHNOLOGIES CORP.</span><span class="k" style="font-size:9px">Na-ION ESS</span></div>
+      <div style="padding:12px 6px 10px;display:flex;flex-direction:column;gap:2px"><span class="k" style="font-size:9px">SERIAL NO.</span><span class="sn">${esc(u.serial)}</span></div>
+      <div class="specs"><div><span class="k">MODEL</span><span class="v">${esc(u.model || "—")}</span></div><div><span class="k">CAPACITY</span><span class="v">${u.kwh !== "" && u.kwh != null ? esc(u.kwh) + " kWh" : "—"}</span></div></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 6px 2px;flex-wrap:wrap">${chip(s)}<span class="mono" style="font-weight:600;font-size:12px;color:${s === "overdue" ? "#B42318" : "#B45309"}">${when}</span></div>
+    </div>
+
+    ${latestReadings(u)}
+
+    <div class="card"><div class="card-h"><span>SET STATUS</span><span style="color:var(--mute)">LOGGED IN HISTORY</span></div>
+      <div class="seg">${STORED.map(k => `<button data-status="${k}" class="${u.status === k ? "on" : ""}"><small style="font-size:10px;color:${u.status === k ? "inherit" : `var(--${ST[k].c}-fg)`}">${ST[k].g}</small>${ST[k].label}</button>`).join("")}</div>
+    </div>
+
+    <div class="card"><div class="card-h"><span>CLIENT &amp; SITE</span></div>
+      <div style="padding:12px 14px;display:flex;flex-direction:column;gap:3px">
+        <span style="font:600 17px var(--sans)">${esc(u.client || "No client")}</span>
+        <span style="font-size:14px;color:var(--mute)">${esc(u.site || "No site")}</span>
+        ${u.contact ? `<span style="font-size:14px;color:var(--mute)">${esc(u.contact)}</span>` : ""}
+      </div>
+      ${maps ? `<div style="padding:0 14px 14px"><a class="btn small" href="${esc(maps)}" target="_blank" rel="noopener">Open in Maps</a></div>` : ""}
+    </div>
+
+    <div class="card"><div class="card-h"><span>DEPLOYMENT</span></div>
+      <div class="grid2"><div class="cell" style="padding:10px 14px"><span class="lbl">DEPLOYED</span><span class="mono" style="font-weight:600;font-size:15px">${fmt(u.deployed)}</span></div>
+        <div class="cell" style="padding:10px 14px"><span class="lbl">RETRIEVE BY</span><span class="mono" style="font-weight:600;font-size:15px;color:${s === "overdue" ? "var(--bad-fg)" : s === "due" ? "var(--due-fg)" : "var(--ink)"}">${fmt(u.retrieveBy)}</span></div></div>
+      ${progress}
+    </div>
+
+    ${u.notes ? `<div class="card"><div class="card-h"><span>NOTES</span></div><p style="margin:0;padding:12px 14px;font-size:15px;line-height:1.45;white-space:pre-wrap">${esc(u.notes)}</p></div>` : ""}
+
+    <div class="card"><div class="card-h"><span>HISTORY</span></div>
+      <div class="tl">${u.history.length ? [...u.history].reverse().map(h => `<div class="tl-i"><div class="dot"><i></i><s></s></div><div><span class="lbl">${fmt(h.date)}</span><span style="font:600 15px var(--sans)">${esc(h.text)}</span></div></div>`).join("") : `<p class="empty" style="padding:16px">NO HISTORY YET</p>`}</div>
+    </div>
+
+    ${scheduleCard(u)}
+    ${feedbackCard(u)}
+    ${reportsCard(u)}
+    ${recordsCard(u)}
+
+    <div class="dock"><div>${dockButtons(u)}</div></div>`;
+  fillPhotos(document.getElementById("v-detail"));
+}
+
+// Which checklist fits this unit right now? In stock → deployment. Out at a client → retrieval.
+function checklistFor(u) {
+  if (u.run) return u.run.type;
+  if (u.status === "stock") return "deployment";
+  if (u.status === "deployed" || u.status === "due") return "retrieval";
+  return null;
+}
+function dockButtons(u) {
+  const type = checklistFor(u);
+  const visit = `<button class="btn" id="visitBtn">${u.draft ? "Continue visit" : "Log visit"}</button>`;
+  if (!type) return visit + `<button class="btn primary" id="editBtn2">Edit details ›</button>`;
+  const word = u.run ? "Continue " : "Start ";
+  return visit + `<button class="btn primary" id="startBtn" data-type="${type}">${word + TYPES[type].word} ›</button>`;
+}
+
+// Completed checklists, with the client's signature as proof
+function recordsCard(u) {
+  if (!u.records || !u.records.length) return "";
+  const okImg = s => typeof s === "string" && s.startsWith("data:image/png;base64,");
+  return `<div class="card"><div class="card-h"><span>COMPLETED CHECKLISTS</span><span style="color:var(--mute)">${u.records.length}</span></div>
+    ${[...u.records].reverse().map(r => `<div style="padding:12px 14px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:4px">
+      <span class="lbl">${fmt(r.date)}</span>
+      <span style="font:600 15px var(--sans)">${esc(TYPES[r.type] ? TYPES[r.type].title : r.type)} · ${r.steps.filter(s => s.done).length}/${r.steps.length} steps</span>
+      <span style="font-size:13px;color:var(--mute)">${r.sig ? "Signed by " + esc(r.signer || "client") : "Not signed: " + esc(r.reason)}</span>
+      ${okImg(r.sig) ? `<img src="${esc(r.sig)}" alt="Signature" style="max-width:220px;background:#fff;border:1px solid var(--line);border-radius:4px;margin-top:4px">` : ""}
+    </div>`).join("")}</div>`;
+}
+
+function renderBackup() {
+  let last = null; try { last = localStorage.getItem(BACKUP_KEY); } catch (e) {}
+  document.getElementById("lastBackup").textContent = last ? "LAST · " + fmt(last) : "NEVER";
+  renderLimits();
+  renderFbqEdit();
+  renderCalSet();
+  renderInstall();
+  document.getElementById("dlRow").classList.toggle("hidden", !canDownload());
+  document.getElementById("tplCount").textContent = templates.retrieval.length + " + " + templates.deployment.length + " STEPS";
+}
+
+// ===================================================================
+// STEP F: The add / edit form
+// ===================================================================
+const form = document.getElementById("form");
+let editingId = null;
+document.getElementById("statusSelect").innerHTML = STORED.map(k => `<option value="${k}">${ST[k].label}</option>`).join("");
+
+function openForm(u) {
+  editingId = u ? u.id : null;
+  form.reset();
+  document.getElementById("formCrumb").textContent = u ? "UNITS / EDIT " + u.serial : "UNITS / ADD";
+  document.getElementById("deleteBtn").classList.toggle("hidden", !u);
+  if (u) for (const k of ["serial", "model", "kwh", "status", "client", "site", "contact", "deployed", "retrieveBy", "notes"]) form.elements[k].value = u[k] ?? "";
+  go("form");
+  form.elements.serial.focus({ preventScroll: true });
+}
+const leaveForm = () => editingId && byId(editingId) ? go("detail", editingId) : go("units");
+
+form.addEventListener("submit", e => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(form));
+  data.serial = data.serial.trim().toUpperCase();
+  data.kwh = data.kwh ? Number(data.kwh) : "";
+  if (editingId) {
+    const u = byId(editingId);
+    if (u.status !== data.status) u.history.push({ date: today(), text: "Status changed to " + ST[data.status].label });
+    Object.assign(u, data);
+  } else {
+    editingId = "u" + Date.now();
+    units.push({ id: editingId, ...data, history: [{ date: today(), text: "Added as " + ST[data.status].label }] });
+  }
+  save();
+  go("detail", editingId);
+});
+document.getElementById("formBack").addEventListener("click", leaveForm);
+document.getElementById("cancelBtn").addEventListener("click", leaveForm);
+
+const delBtn = document.getElementById("deleteBtn");
+delBtn.addEventListener("click", () => {
+  if (delBtn.dataset.armed !== "yes") {
+    delBtn.dataset.armed = "yes"; delBtn.textContent = "Tap again to delete";
+    setTimeout(() => { delBtn.dataset.armed = ""; delBtn.textContent = "Delete unit"; }, 4000);
+    return;
+  }
+  const gone = byId(editingId);
+  if (gone) photoIdsOf(gone).forEach(photoDel);      // photos live in a separate store, so clean them up too
+  units = units.filter(u => u.id !== editingId);
+  delBtn.dataset.armed = ""; delBtn.textContent = "Delete unit";
+  editingId = null; save(); go("units");
+});
+
+// ===================================================================
+// STEP G: Taps anywhere on the page (one listener handles them all)
+// ===================================================================
+document.addEventListener("click", e => {
+  const t = e.target;
+  const nav = t.closest("nav [data-go]");
+  if (nav) {
+    const g = nav.dataset.go;
+    if (g === "add") return openForm(null);
+    if (g === "units") filter = "all";
+    return go(g);
+  }
+  const card = t.closest("[data-id]");
+  if (card) return go("detail", card.dataset.id);
+  const row = t.closest(".srow");
+  if (row) { filter = row.dataset.filter; return go("units"); }
+  const f = t.closest(".fchip");
+  if (f) { filter = f.dataset.f; return go("units"); }
+  if (t.closest("#detailBack") || t.closest("#detailBack2")) return go("units");
+  if (t.closest("#editBtn") || t.closest("#editBtn2")) return openForm(byId(currentId));
+  const st = t.closest("[data-status]");
+  if (st) {
+    const u = byId(currentId), k = st.dataset.status;
+    if (u.status !== k) { u.status = k; u.history.push({ date: today(), text: "Status changed to " + ST[k].label }); save(); render(); }
+    return;
+  }
+  if (t.closest("#clearSamples")) { units = units.filter(u => !u.sample); save(); return render(); }
+  if (t.closest("#strip")) return go("backup");
+
+  // --- Lesson 3: checklist taps ---
+  if (t.closest("#startBtn")) return startRun(t.closest("#startBtn").dataset.type);
+  if (t.closest("#checkBack")) return go("detail");
+  const step = t.closest("[data-step]");
+  if (step) { const r = byId(currentId).run, i = +step.dataset.step; r.done[i] = !r.done[i]; save(); return renderCheck(); }
+  if (t.closest("#sigClear")) { const r = byId(currentId).run; r.sig = ""; save(); return renderCheck(); }
+  if (t.closest("#completeBtn")) return completeRun();
+  const discard = t.closest("#discardRun");
+  if (discard) {
+    if (discard.dataset.armed !== "yes") { discard.dataset.armed = "yes"; discard.textContent = "Tap again to discard all ticks"; return; }
+    delete byId(currentId).run; save(); return go("detail");
+  }
+
+  // --- Lesson 3: editor taps ---
+  if (t.closest("#openEditor")) return go("edit");
+  if (t.closest("#editBack")) return go("backup");
+  const et = t.closest("[data-etype]");
+  if (et) { editType = et.dataset.etype; return renderEdit(); }
+  const list = templates[editType];
+  const sf = t.closest("[data-esafe]");
+  if (sf) { const s = list[+sf.dataset.esafe]; s.safety = !s.safety; saveTemplates(); return renderEdit(); }
+  const mv = t.closest("[data-emove]");
+  if (mv) { const i = +mv.dataset.emove, j = i + +mv.dataset.dir; [list[i], list[j]] = [list[j], list[i]]; saveTemplates(); return renderEdit(); }
+  const dl = t.closest("[data-edel]");
+  if (dl) { list.splice(+dl.dataset.edel, 1); saveTemplates(); return renderEdit(); }
+  if (t.closest("#eAdd")) {
+    list.push({ text: "", safety: false }); saveTemplates(); renderEdit();
+    const boxes = document.querySelectorAll("[data-etext]"); boxes[boxes.length - 1].focus(); return;
+  }
+  const rs = t.closest("#eReset");
+  if (rs) {
+    if (rs.dataset.armed !== "yes") { rs.dataset.armed = "yes"; rs.textContent = "Tap again to reset " + editType; return; }
+    templates[editType] = fromDefaults()[editType]; saveTemplates(); return renderEdit();
+  }
+});
+
+// Typing: save as you type, without redrawing the screen (so the keyboard stays open)
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.etext !== undefined) { templates[editType][+t.dataset.etext].text = t.value; saveTemplates(); grow(t); }
+  const u = currentId && byId(currentId);
+  if (u && u.run && t.id === "signer") { u.run.signer = t.value; save(); }
+  if (u && u.run && t.id === "reason") {
+    const before = runState(u.run).complete; u.run.reason = t.value; save();
+    const after = runState(u.run);
+    if (before !== after.complete) { const b = document.getElementById("completeBtn"); b.disabled = !after.complete; b.textContent = after.complete ? TYPES[u.run.type].finish + " ✓" : (after.total - after.done) + " steps remaining"; }
+  }
+});
+document.addEventListener("change", e => {
+  if (e.target.id === "noSig") { const r = byId(currentId).run; r.noSig = e.target.checked; save(); renderCheck(); }
+});
+document.getElementById("q").addEventListener("input", renderUnits);
+
+// ===================================================================
+// STEP H: Backup and restore
+// ===================================================================
+const msg = document.getElementById("backupMsg");
+document.getElementById("copyBtn").addEventListener("click", async () => {
+  const text = JSON.stringify(backupData(), null, 1);
+  document.getElementById("backupText").value = text;
+  try { localStorage.setItem(BACKUP_KEY, today()); } catch (e) {}
+  try { await navigator.clipboard.writeText(text); msg.textContent = "Backup copied. Paste it into an email or note."; }
+  catch (e) { msg.textContent = "Couldn't copy automatically. The backup is in the box above; select it and copy."; }
+  render();
+});
+document.getElementById("restoreBtn").addEventListener("click", async () => {
+  let parsed; try { parsed = JSON.parse(document.getElementById("backupText").value); } catch (e) { parsed = null; }
+  if (!parsed || !Array.isArray(parsed.units)) { msg.textContent = "That doesn't look like a backup from this app."; return; }
+  await applyBackup(parsed);
+  msg.textContent = "Restored " + units.length + " units.";
+});
+
+// ===================================================================
+// STEP I (Lesson 3): CHECKLISTS
+// Two parts: the TEMPLATE (your list of steps, editable on the More tab)
+// and a RUN (one copy of the template, ticked off at one site for one unit).
+// A run copies the steps when it starts, so editing the template later
+// never changes a checklist you are halfway through.
+// ===================================================================
+const TPL_KEY = "nascent-field-units-checklists";
+const TYPES = {
+  retrieval:  { word: "retrieval",  title: "Retrieval checklist",  finish: "Complete retrieval", newStatus: "retrieved" },
+  deployment: { word: "deployment", title: "Deployment checklist", finish: "Complete deployment", newStatus: "deployed" }
+};
+const DEFAULT_STEPS = {
+  retrieval: [
+    ["Confirm the serial on the unit's plate matches the job", 0],
+    ["Photograph the unit in place before any work", 0],
+    ["Inspect the enclosure for swelling, leaks, heat or burning smell", 1],
+    ["Verify 0 V at the AC output with a multimeter", 1],
+    ["Record final readings (voltage, SOC, temperature)", 0],
+    ["Disconnect DC and comms cables; cap the terminals", 0],
+    ["Apply a lockout tag to the site breaker", 1],
+    ["Load and strap the unit for transport", 0]
+  ],
+  deployment: [
+    ["Confirm the serial on the unit's plate matches the job", 0],
+    ["Inspect the unit for transport damage", 0],
+    ["Check the install location: ventilation, clearance, no water exposure", 1],
+    ["Mount and secure the unit", 0],
+    ["Connect DC, AC and comms cables; torque to spec", 0],
+    ["Power on and confirm no alarms", 0],
+    ["Record initial readings (voltage, SOC, temperature)", 0],
+    ["Brief the client on operation and emergency shutdown", 0],
+    ["Photograph the finished installation", 0]
+  ]
+};
+const fromDefaults = () => Object.fromEntries(Object.entries(DEFAULT_STEPS).map(([k, list]) => [k, list.map(([text, safety]) => ({ text, safety: !!safety }))]));
+
+let templates;
+function loadTemplates() {
+  try { const t = JSON.parse(localStorage.getItem(TPL_KEY)); if (t && t.retrieval && t.deployment) { templates = t; return; } } catch (e) {}
+  templates = fromDefaults();
+}
+function saveTemplates() { try { localStorage.setItem(TPL_KEY, JSON.stringify(templates)); } catch (e) {} }
+
+// --- Start (or continue) a checklist for the unit on screen ---
+function startRun(type) {
+  const u = byId(currentId);
+  if (!u.run) {
+    u.run = {
+      type,
+      steps: templates[type].filter(s => s.text.trim()).map(s => ({ ...s })),
+      done: [], sig: "", noSig: false, reason: "",
+      signer: u.contact ? u.contact.split("·")[0].trim() : ""
+    };
+    u.run.done = u.run.steps.map(() => false);
+    save();
+  }
+  go("check");
+}
+
+// Is everything ticked and signed (or a reason given)?
+function runState(run) {
+  const ticked = run.done.filter(Boolean).length;
+  const signedOk = run.sig ? 1 : run.noSig && run.reason.trim() ? 1 : 0;
+  const total = run.steps.length + 1;                 // +1 = the signature step
+  return { ticked, done: ticked + signedOk, total, complete: ticked === run.steps.length && signedOk === 1 };
+}
+
+function renderCheck() {
+  const u = byId(currentId);
+  if (!u || !u.run) { go("detail"); return; }
+  const r = u.run, st = runState(r), T = TYPES[r.type];
+  const firstOpen = r.done.indexOf(false);
+  const segs = r.steps.map((_, i) => `<i class="${r.done[i] ? "done" : i === firstOpen ? "cur" : ""}"></i>`).join("")
+             + `<i class="${st.done === st.total ? "done" : firstOpen === -1 ? "cur" : ""}"></i>`;
+  const num = n => pad(n + 1);
+
+  document.getElementById("v-check").innerHTML = `
+    <div class="chead">
+      <div class="back"><button id="checkBack" aria-label="Back to unit">‹</button>
+        <div><div class="eyebrow">${esc(u.serial)} · ${esc((u.site || "").split(",").slice(-2).join(",").trim().toUpperCase())}</div><div class="ctitle">${T.title}</div></div></div>
+      <div style="padding:10px 10px 0;display:flex;flex-direction:column;gap:6px">
+        <div class="mono" style="display:flex;justify-content:space-between;font-weight:600;font-size:12px"><span>${st.done} / ${st.total} STEPS</span><span>${Math.round(st.done / st.total * 100)}%</span></div>
+        <div class="prog">${segs}</div>
+      </div>
+    </div>
+    ${r.steps.map((s, i) => `<button class="crow ${r.done[i] ? "done" : ""} ${s.safety && !r.done[i] ? "safe" : ""}" data-step="${i}" aria-pressed="${r.done[i]}">
+      <span class="box">${r.done[i] ? "✓" : ""}</span>
+      <span style="flex:1;display:flex;flex-direction:column;gap:5px">
+        <span style="display:flex;gap:8px;align-items:center"><span class="lbl" style="font-size:10px">STEP ${num(i)}</span>${s.safety ? `<span class="haz"><span>SAFETY</span></span>` : ""}</span>
+        <span class="txt">${esc(s.text)}</span>
+      </span></button>`).join("")}
+    <div style="padding:16px 18px 20px;background:var(--card);display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;gap:8px;align-items:center"><span class="lbl" style="font-size:10px">STEP ${num(r.steps.length)} · FINAL</span>
+        <span class="mono" style="font-size:10px;font-weight:600;color:${r.sig ? "var(--ok-fg)" : "var(--faint)"}">${r.sig ? "● SIGNED" : r.noSig ? "○ NO SIGNATURE" : "○ PENDING"}</span></div>
+      <span style="font:600 17px var(--sans)">Client signature</span>
+      <div class="sigpad ${r.noSig ? "hidden" : ""}"><canvas id="sig"></canvas><div class="line"></div><span class="hint">× SIGN ABOVE THE LINE</span><button id="sigClear" type="button">CLEAR</button></div>
+      <label class="field ${r.noSig ? "hidden" : ""}">SIGNED BY<input id="signer" value="${esc(r.signer)}" placeholder="Client name"></label>
+      <label class="tick"><input type="checkbox" id="noSig" ${r.noSig ? "checked" : ""}>Client not available to sign</label>
+      <label class="field ${r.noSig ? "" : "hidden"}">REASON<input id="reason" value="${esc(r.reason)}" placeholder="e.g. Site guard only; owner abroad"></label>
+      <button class="btn small" id="discardRun" type="button" style="border-style:dashed;margin-top:8px">Discard this checklist</button>
+    </div>
+    <div class="dock"><div style="grid-template-columns:1fr"><button class="btn primary" id="completeBtn" ${st.complete ? "" : "disabled"}>${st.complete ? T.finish + " ✓" : (st.total - st.done) + (st.total - st.done === 1 ? " step" : " steps") + " remaining"}</button></div></div>`;
+  setupSignature(u);
+}
+
+// --- Signature pad: draw with a finger; saved as a small picture ---
+function setupSignature(u) {
+  const cv = document.getElementById("sig");
+  if (!cv || !cv.clientWidth) return;
+  const ratio = window.devicePixelRatio || 1;
+  cv.width = cv.clientWidth * ratio; cv.height = cv.clientHeight * ratio;
+  const ctx = cv.getContext("2d");
+  ctx.scale(ratio, ratio); ctx.lineWidth = 2.4; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#14171A";
+  if (u.run.sig) { const img = new Image(); img.onload = () => ctx.drawImage(img, 0, 0, cv.clientWidth, cv.clientHeight); img.src = u.run.sig; }
+  let down = false;
+  const pos = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  cv.addEventListener("pointerdown", e => { down = true; cv.setPointerCapture(e.pointerId); const [x, y] = pos(e); ctx.beginPath(); ctx.moveTo(x, y); });
+  cv.addEventListener("pointermove", e => { if (!down) return; const [x, y] = pos(e); ctx.lineTo(x, y); ctx.stroke(); });
+  cv.addEventListener("pointerup", () => {
+    if (!down) return; down = false;
+    const wasSigned = !!u.run.sig;
+    u.run.sig = cv.toDataURL("image/png"); save();
+    if (!wasSigned) renderCheck();               // update progress and the Complete button
+  });
+}
+
+// --- Finish: keep a record, update status and history ---
+function completeRun() {
+  const u = byId(currentId), r = u.run, T = TYPES[r.type];
+  if (!runState(r).complete) return;
+  u.records = u.records || [];
+  u.records.push({ type: r.type, date: today(), steps: r.steps.map((s, i) => ({ ...s, done: r.done[i] })), sig: r.sig, signer: r.signer.trim(), reason: r.sig ? "" : r.reason.trim() });
+  u.history.push({ date: today(), text: T.title.replace(" checklist", "") + " checklist completed · " + (r.sig ? "signed by " + (r.signer.trim() || "client") : "not signed (" + r.reason.trim() + ")") });
+  if (u.status !== T.newStatus) { u.status = T.newStatus; u.history.push({ date: today(), text: "Status changed to " + ST[T.newStatus].label }); }
+  if (r.type === "deployment" && !u.deployed) u.deployed = today();
+  delete u.run;
+  save();
+  markJobDone(u, r.type);               // Lesson 6: tick off the planned job, if there was one
+  startFeedback(r.type, true);          // Lesson 5: hand the phone to the client (they can skip)
+}
+
+// --- Template editor (More → Edit checklist steps) ---
+let editType = "retrieval";
+function renderEdit() {
+  const list = templates[editType];
+  document.getElementById("v-edit").innerHTML = `
+    <div class="back"><button id="editBack" aria-label="Back">‹</button><span class="eyebrow">MORE / CHECKLIST STEPS</span></div>
+    <div style="padding:0 18px 14px"><h1 class="h1" style="margin:0 0 12px">Checklist steps</h1>
+      <div class="seg" style="padding:0;grid-template-columns:1fr 1fr">${Object.keys(TYPES).map(k => `<button data-etype="${k}" class="${editType === k ? "on" : ""}">${TYPES[k].word[0].toUpperCase() + TYPES[k].word.slice(1)}</button>`).join("")}</div></div>
+    <div class="card">
+      <div class="card-h"><span>${TYPES[editType].title.toUpperCase()}</span><span style="color:var(--mute)">${list.length} STEPS + SIGNATURE</span></div>
+      ${list.map((s, i) => `<div class="erow">
+        <span class="num">${pad(i + 1)}</span>
+        <div><textarea data-etext="${i}" rows="2" aria-label="Step ${i + 1}">${esc(s.text)}</textarea>
+          <div class="etools">
+            <button data-esafe="${i}" class="${s.safety ? "on" : ""}" aria-pressed="${s.safety}">${s.safety ? "▲ SAFETY" : "MARK SAFETY"}</button>
+            <button data-emove="${i}" data-dir="-1" ${i === 0 ? "disabled" : ""} aria-label="Move up">↑</button>
+            <button data-emove="${i}" data-dir="1" ${i === list.length - 1 ? "disabled" : ""} aria-label="Move down">↓</button>
+            <button class="del" data-edel="${i}">DELETE</button>
+          </div></div></div>`).join("")}
+      <div class="erow"><span class="num">${pad(list.length + 1)}</span><div class="lbl" style="font-size:11px;padding-top:16px">CLIENT SIGNATURE · ALWAYS LAST</div></div>
+      <div class="btnrow"><button class="btn primary small" id="eAdd">+ Add step</button><button class="btn small" id="eReset" style="border-style:dashed">Reset to original steps</button></div>
+    </div>
+    <p class="note">Changes save automatically. A checklist already in progress keeps the steps it started with.</p>`;
+  document.querySelectorAll("[data-etext]").forEach(grow);
+}
+// Make a text box as tall as its text
+function grow(ta) { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 4 + "px"; }
+
+// ===================================================================
+// STEP J (Lesson 4): SITE VISIT REPORTS
+// Readings, condition, photos and notes for one visit to one unit.
+// A report is DRAFTED (saved as you go, like a checklist run), then SAVED
+// into the unit's list of reports.
+// ===================================================================
+
+// --- J1: Reading limits (editable under More) ---
+const LIM_KEY = "nascent-field-units-limits";
+const DEFAULT_LIMITS = { vMin: 48, vMax: 58.4, socMin: 20, tMin: 0, tMax: 45 };
+let limits = { ...DEFAULT_LIMITS };
+try { Object.assign(limits, JSON.parse(localStorage.getItem(LIM_KEY)) || {}); } catch (e) {}
+function saveLimits() { try { localStorage.setItem(LIM_KEY, JSON.stringify(limits)); } catch (e) {} }
+
+const READINGS = [
+  { k: "v",    label: "VOLTAGE",         unit: "V",  step: 0.1, dec: 1, start: 52.0 },
+  { k: "soc",  label: "STATE OF CHARGE", unit: "%",  step: 1,   dec: 0, start: 50, min: 0, max: 100 },
+  { k: "temp", label: "TEMPERATURE",     unit: "°C", step: 1,   dec: 0, start: 30 }
+];
+// Is a reading OK? Returns the label shown beside it.
+function check(k, val) {
+  const L = limits, f = n => Number(n).toFixed(k === "v" ? 1 : 0);
+  if (val === "" || val == null || isNaN(val)) return { ok: true, text: "NOT RECORDED", color: "var(--faint)" };
+  if (k === "v")    return val >= L.vMin && val <= L.vMax ? { ok: true, text: `● NORMAL ${f(L.vMin)}–${f(L.vMax)}`, color: "var(--ok-fg)" } : { ok: false, text: "■ OUT OF RANGE", color: "var(--bad-fg)" };
+  if (k === "soc")  return val >= L.socMin ? { ok: true, text: `● NORMAL ≥ ${L.socMin}`, color: "var(--ok-fg)" } : { ok: false, text: "▲ LOW", color: "var(--due-fg)" };
+  if (k === "temp") return val >= L.tMin && val <= L.tMax ? { ok: true, text: `● NORMAL ${L.tMin}–${L.tMax}`, color: "var(--ok-fg)" } : { ok: false, text: "■ OUT OF RANGE", color: "var(--bad-fg)" };
+}
+const socCells = (soc, on, off) => Array.from({ length: 10 }, (_, i) => `<i style="${i < Math.round((soc || 0) / 10) ? `background:${on}` : off ? `background:${off}` : ""}"></i>`).join("");
+
+// --- J2: Photo store (IndexedDB: a browser database that holds files, not just text) ---
+const PH_DB = "nascent-field-units-photos";
+let dbPromise = null;
+function db() {
+  if (!dbPromise) dbPromise = new Promise((res, rej) => {
+    const r = indexedDB.open(PH_DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("photos");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  return dbPromise;
+}
+async function photoPut(id, blob) { const d = await db(); return new Promise((res, rej) => { const tx = d.transaction("photos", "readwrite"); tx.objectStore("photos").put(blob, id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+async function photoGet(id) { const d = await db(); return new Promise(res => { const q = d.transaction("photos").objectStore("photos").get(id); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); }
+async function photoDel(id) { try { const d = await db(); d.transaction("photos", "readwrite").objectStore("photos").delete(id); } catch (e) {} }
+const photoIdsOf = u => [...(u.reports || []).flatMap(r => r.photos || []), ...((u.draft && u.draft.photos) || [])];
+
+// Shrink a phone photo (often 4–8 MB) to about 1280 px so hundreds fit on the phone
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(res => c.toBlob(res, "image/jpeg", 0.75));
+}
+
+// Put the real pictures into every <img data-photo="..."> on screen (they load a moment later)
+const urlCache = {};
+async function fillPhotos(root) {
+  for (const img of root.querySelectorAll("img[data-photo]")) {
+    const id = img.dataset.photo;
+    if (!urlCache[id]) { const blob = await photoGet(id).catch(() => null); if (!blob) { img.alt = "Photo missing"; continue; } urlCache[id] = URL.createObjectURL(blob); }
+    img.src = urlCache[id];
+  }
+}
+
+// --- J3: On the unit page: latest readings + list of reports ---
+function latestReadings(u) {
+  const r = (u.reports || []).at(-1);
+  if (!r) return "";
+  const bad = READINGS.filter(x => !check(x.k, r[x.k]).ok).length;
+  const cell = (lbl, val, unit) => `<div><span class="lbl" style="color:#A3ACB7">${lbl}</span><b>${val === "" || val == null ? "—" : esc(val)}<small> ${unit}</small></b></div>`;
+  return `<div class="lr">
+    <div style="display:flex;justify-content:space-between;font:600 11px var(--mono);letter-spacing:.1em"><span>LATEST READINGS</span><span style="color:#A3ACB7">${fmt(r.date).slice(0, 6)} · ${esc(r.time)}</span></div>
+    <div class="g3">${cell("VOLTAGE", r.v, "V")}${cell("SOC", r.soc, "%")}${cell("TEMP", r.temp, "°C")}</div>
+    <div style="display:flex;align-items:center;gap:0"><div class="cells" style="border-color:#A3ACB7">${socCells(r.soc, "#5BD08A", "#2A3038")}</div><div style="width:4px;height:10px;background:#A3ACB7"></div>
+      <span class="mono" style="margin-left:12px;font-size:11px;font-weight:600;color:${bad ? "#FF6B5E" : "#5BD08A"}">${bad ? "■ " + bad + " OUT OF RANGE" : "● ALL WITHIN RANGE"}</span></div>
+  </div>`;
+}
+function reportsCard(u) {
+  if (!u.reports || !u.reports.length) return "";
+  return `<div class="card"><div class="card-h"><span>VISIT REPORTS</span><span style="color:var(--mute)">${u.reports.length}</span></div>
+    ${[...u.reports].reverse().map(r => `<div style="padding:12px 14px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:4px">
+      <span class="lbl">${fmt(r.date)} · ${esc(r.time)}</span>
+      <span class="mono" style="font-weight:600;font-size:14px">${READINGS.map(x => `<span style="color:${check(x.k, r[x.k]).ok ? "inherit" : "var(--bad-fg)"}">${r[x.k] === "" ? "—" : esc(r[x.k])} ${x.unit}</span>`).join(" · ")}</span>
+      <span style="font:500 14px var(--sans)">Condition: ${esc(r.cond)}${r.tags.length ? " · " + r.tags.map(esc).join(", ") : ""}</span>
+      ${r.notes ? `<span style="font-size:14px;color:var(--mute);white-space:pre-wrap">${esc(r.notes)}</span>` : ""}
+      ${r.photos.length ? `<div class="phgrid" style="padding:6px 0 0">${r.photos.map(id => `<div class="ph"><img data-photo="${esc(id)}" alt="Visit photo"></div>`).join("")}</div>` : ""}
+    </div>`).join("")}</div>`;
+}
+
+// --- J4: Start (or continue) a visit report ---
+const CONDS = [["Good", "●", "#17803F"], ["Minor", "▲", "#B45309"], ["Damaged", "■", "#B42318"]];
+const TAGS = ["Clean", "Dust build-up", "Water ingress", "Swelling", "Cable damage", "Pest activity"];
+const PHRASES = ["No alarms", "Fan clear", "Client briefed"];
+const MAX_PHOTOS = 6;
+
+function startVisit() {
+  const u = byId(currentId);
+  if (!u.draft) {
+    const last = (u.reports || []).at(-1);               // start from the last readings: fewer taps
+    u.draft = { v: last ? last.v : 52.0, soc: last ? last.soc : 50, temp: last ? last.temp : 30, cond: "Good", tags: [], notes: "", photos: [], inspect: false };
+    save();
+  }
+  go("report");
+}
+
+function renderReport() {
+  const u = byId(currentId);
+  if (!u || !u.draft) { go("detail"); return; }
+  const d = u.draft;
+  const worry = d.cond === "Damaged" || d.tags.includes("Swelling") || d.tags.includes("Water ingress");
+  document.getElementById("v-report").innerHTML = `
+    <div class="chead"><div class="back" style="border:0;margin:0;height:auto"><button id="reportBack" aria-label="Back to unit">‹</button>
+      <div><div class="eyebrow">${esc(u.serial)} · ${esc((u.site || "").split(",").slice(-2).join(",").trim().toUpperCase())}</div><div class="ctitle">Site visit report</div></div></div></div>
+    <div style="height:14px"></div>
+
+    <div class="card"><div class="card-h"><span>READINGS</span><span style="color:var(--mute)">HOLD ± TO REPEAT</span></div>
+      ${READINGS.map(x => { const c = check(x.k, d[x.k]); return `<div class="rd">
+        <div class="rd-top"><span>${x.label}</span><span id="rc-${x.k}" style="color:${c.color}">${c.text}</span></div>
+        <div class="stepper"><button data-r="${x.k}" data-dir="-1" aria-label="Lower ${x.label}">−</button>
+          <label><input data-rin="${x.k}" inputmode="decimal" value="${esc(d[x.k] === "" ? "" : Number(d[x.k]).toFixed(x.dec))}" aria-label="${x.label}"><span>${x.unit}</span></label>
+          <button data-r="${x.k}" data-dir="1" aria-label="Raise ${x.label}">+</button></div></div>`; }).join("")}
+      <div style="padding:12px 14px;display:flex;align-items:center"><div class="cells" id="socCells">${socCells(d.soc, "var(--ok-fg)")}</div><div style="width:4px;height:10px;background:var(--rule)"></div>
+        <span class="mono" id="socStr" style="margin-left:12px;font-size:13px;font-weight:600">SOC ${esc(d.soc)}%</span></div>
+    </div>
+
+    <div class="card"><div class="card-h"><span>VISUAL CONDITION</span></div>
+      <div class="cond">${CONDS.map(([l, g, c]) => `<button data-cond="${l}" aria-pressed="${d.cond === l}" style="${d.cond === l ? `background:${c};color:#fff` : ""}"><span style="font-size:10px">${g}</span>${l}</button>`).join("")}</div>
+      <div class="tags">${TAGS.map(t => `<button data-tag="${t}" class="${d.tags.includes(t) ? "on" : ""}" aria-pressed="${d.tags.includes(t)}">${d.tags.includes(t) ? "✓ " : ""}${t}</button>`).join("")}</div>
+    </div>
+    ${worry ? `<div class="warnbox"><span class="mono" style="font-weight:700;font-size:12px;letter-spacing:.1em;color:var(--bad-fg)">■ POSSIBLE PROBLEM</span>
+      <label class="tick" style="min-height:44px"><input type="checkbox" id="setInspect" ${d.inspect ? "checked" : ""}>Also set this unit to “For inspection”</label></div>` : ""}
+
+    <div class="card"><div class="card-h"><span>PHOTOS</span><span style="color:var(--mute)">${d.photos.length} / ${MAX_PHOTOS}</span></div>
+      <div class="phgrid">${d.photos.map(id => `<div class="ph"><img data-photo="${esc(id)}" alt="Visit photo"><button data-phdel="${esc(id)}" aria-label="Remove photo">×</button></div>`).join("")}
+        ${d.photos.length < MAX_PHOTOS ? `<label class="addph"><input type="file" id="phIn" accept="image/*" multiple><span style="font:400 30px/1 var(--mono)">+</span><span class="mono" style="font-size:10px;font-weight:600;letter-spacing:.08em">PHOTO</span></label>` : ""}</div>
+      <p class="note" id="phMsg" style="margin-top:-4px"></p>
+    </div>
+
+    <div class="card"><div class="card-h"><span>NOTES</span></div>
+      <div class="tags" style="padding-top:12px">${PHRASES.map(p => `<button class="qp" data-phrase="${p}">+ ${p}</button>`).join("")}</div>
+      <textarea id="rNotes" rows="3" style="display:block;width:calc(100% - 28px);margin:0 14px 14px;padding:10px 12px;border:2px solid var(--ink);border-radius:4px;background:var(--card);font:400 16px/1.4 var(--sans);resize:vertical">${esc(d.notes)}</textarea>
+      <div style="padding:0 14px 14px"><button class="btn small" id="discardVisit" style="border-style:dashed">Discard this report</button></div>
+    </div>
+
+    <div class="dock"><div style="grid-template-columns:1fr"><button class="btn primary" id="saveReport">Save report</button></div></div>`;
+  fillPhotos(document.getElementById("v-report"));
+}
+
+// Change one reading without redrawing the whole screen (so hold-to-repeat stays smooth)
+function setReading(k, val) {
+  const u = byId(currentId), x = READINGS.find(r => r.k === k);
+  if (val !== "") {
+    val = Math.round(val / x.step) * x.step;                       // snap to the step size
+    if (x.min != null) val = Math.max(x.min, val);
+    if (x.max != null) val = Math.min(x.max, val);
+    val = Number(val.toFixed(x.dec));
+  }
+  u.draft[k] = val;
+  const c = check(k, val), el = document.getElementById("rc-" + k);
+  el.textContent = c.text; el.style.color = c.color;
+  if (k === "soc") { document.getElementById("socCells").innerHTML = socCells(val, "var(--ok-fg)"); document.getElementById("socStr").textContent = "SOC " + val + "%"; }
+  save();
+}
+
+function saveReport() {
+  const u = byId(currentId), d = u.draft, n = new Date();
+  const report = { date: today(), time: pad(n.getHours()) + ":" + pad(n.getMinutes()), v: d.v, soc: d.soc, temp: d.temp, cond: d.cond, tags: [...d.tags], notes: d.notes.trim(), photos: [...d.photos] };
+  u.reports = u.reports || [];
+  u.reports.push(report);
+  const bad = READINGS.filter(x => !check(x.k, d[x.k]).ok).length;
+  u.history.push({ date: today(), text: `Site visit report · ${d.v} V · ${d.soc}% · ${d.temp} °C · ${d.cond}${bad ? " · " + bad + " out of range" : ""}` });
+  const worry = d.cond === "Damaged" || d.tags.includes("Swelling") || d.tags.includes("Water ingress");
+  if (worry && d.inspect && u.status !== "inspect") { u.status = "inspect"; u.history.push({ date: today(), text: "Status changed to For inspection" }); }
+  markJobDone(u, "visit");
+  delete u.draft;
+  save(); go("detail");
+}
+
+// --- J5: Taps, holds and typing on the report screen ---
+let holdTimer = null;
+function stopHold() { clearTimeout(holdTimer); clearInterval(holdTimer); holdTimer = null; }
+document.addEventListener("pointerdown", e => {
+  const b = e.target.closest("[data-r]");
+  if (!b) return;
+  e.preventDefault();
+  const k = b.dataset.r, dir = +b.dataset.dir, x = READINGS.find(r => r.k === k);
+  const bump = () => {
+    const u = byId(currentId), cur = u.draft[k] === "" ? x.start : Number(u.draft[k]);
+    setReading(k, cur + dir * x.step);
+    document.querySelector(`[data-rin="${k}"]`).value = Number(u.draft[k]).toFixed(x.dec);
+  };
+  bump();                                                   // one step right away…
+  holdTimer = setTimeout(() => { holdTimer = setInterval(bump, 70); }, 400);   // …then repeat while held
+});
+["pointerup", "pointercancel", "pointerleave"].forEach(ev => document.addEventListener(ev, stopHold));
+
+document.addEventListener("click", e => {
+  const t = e.target;
+  if (view !== "report" && !t.closest("#visitBtn")) return;
+  if (t.closest("#visitBtn")) return startVisit();
+  const r = t.closest("[data-r]");
+  if (r && e.detail === 0) { const x = READINGS.find(q => q.k === r.dataset.r), u = byId(currentId); setReading(x.k, (u.draft[x.k] === "" ? x.start : +u.draft[x.k]) + +r.dataset.dir * x.step); document.querySelector(`[data-rin="${x.k}"]`).value = Number(u.draft[x.k]).toFixed(x.dec); return; }  // keyboard users
+  const u = byId(currentId); if (!u || !u.draft) return;
+  const d = u.draft;
+  if (t.closest("#reportBack")) return go("detail");
+  const c = t.closest("[data-cond]");
+  if (c) { d.cond = c.dataset.cond; save(); return renderReport(); }
+  const tg = t.closest("[data-tag]");
+  if (tg) { const k = tg.dataset.tag; d.tags = d.tags.includes(k) ? d.tags.filter(x => x !== k) : [...d.tags, k]; save(); return renderReport(); }
+  const p = t.closest("[data-phrase]");
+  if (p) { d.notes = (d.notes.trim() ? d.notes.trim() + " " : "") + p.dataset.phrase + "."; document.getElementById("rNotes").value = d.notes; return save(); }
+  const pd = t.closest("[data-phdel]");
+  if (pd) { const id = pd.dataset.phdel; d.photos = d.photos.filter(x => x !== id); photoDel(id); save(); return renderReport(); }
+  if (t.closest("#saveReport")) return saveReport();
+  const dv = t.closest("#discardVisit");
+  if (dv) {
+    if (dv.dataset.armed !== "yes") { dv.dataset.armed = "yes"; dv.textContent = "Tap again to discard report and photos"; return; }
+    d.photos.forEach(photoDel); delete u.draft; save(); return go("detail");
+  }
+});
+
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.rin) {
+    const v = t.value.trim().replace(",", ".");
+    if (v === "") { setReading(t.dataset.rin, ""); return; }
+    if (!isNaN(+v)) setReading(t.dataset.rin, +v);
+  }
+  if (t.id === "rNotes") { byId(currentId).draft.notes = t.value; save(); }
+  if (t.dataset.lim) { const v = t.value.trim().replace(",", "."); if (v !== "" && !isNaN(+v)) { limits[t.dataset.lim] = +v; saveLimits(); } }
+});
+// After typing, tidy the number (e.g. "53" → "53.0")
+document.addEventListener("change", async e => {
+  const t = e.target;
+  if (t.dataset.rin) { const x = READINGS.find(r => r.k === t.dataset.rin), val = byId(currentId).draft[x.k]; t.value = val === "" ? "" : Number(val).toFixed(x.dec); }
+  if (t.id === "setInspect") { byId(currentId).draft.inspect = t.checked; save(); }
+  if (t.id === "phIn") {
+    const u = byId(currentId), d = u.draft, msg = document.getElementById("phMsg");
+    const files = [...t.files].slice(0, MAX_PHOTOS - d.photos.length);
+    msg.textContent = "Adding " + files.length + (files.length === 1 ? " photo…" : " photos…");
+    try {
+      for (const [i, f] of files.entries()) { const id = "p" + Date.now() + "-" + i; await photoPut(id, await shrink(f)); d.photos.push(id); }
+      save(); renderReport();
+    } catch (err) { msg.textContent = "Couldn't save the photo on this phone. Your phone's browser may be blocking storage."; }
+  }
+});
+
+// --- J6: Reading-limit inputs on the More screen ---
+function renderLimits() {
+  const f = [["vMin", "VOLTAGE MIN (V)"], ["vMax", "VOLTAGE MAX (V)"], ["socMin", "SOC MIN (%)"], ["tMin", "TEMP MIN (°C)"], ["tMax", "TEMP MAX (°C)"]];
+  document.getElementById("limits").innerHTML = f.map(([k, l]) => `<label>${l}<input data-lim="${k}" inputmode="decimal" value="${esc(limits[k])}"></label>`).join("")
+    + `<div style="display:flex;align-items:flex-end"><button class="btn small" id="limReset" style="border-style:dashed">Reset</button></div>`;
+}
+document.addEventListener("click", e => { if (e.target.closest("#limReset")) { limits = { ...DEFAULT_LIMITS }; saveLimits(); renderLimits(); } });
+
+// ===================================================================
+// STEP K (Lesson 5): CLIENT FEEDBACK
+// A rating, quick Yes/Partly/No questions, and free-text customer comments.
+// Comments are kept exactly as typed; each line becomes a bullet when shown.
+// ===================================================================
+const FBQ_KEY = "nascent-field-units-fbq";
+const DEFAULT_FBQ = ["Was the setup and operation explained clearly?", "Was the work area left clean and safe?", "Was the team on time?"];
+let fbQuestions = [...DEFAULT_FBQ];
+try { const q = JSON.parse(localStorage.getItem(FBQ_KEY)); if (Array.isArray(q)) fbQuestions = q; } catch (e) {}
+function saveFbq() { try { localStorage.setItem(FBQ_KEY, JSON.stringify(fbQuestions)); } catch (e) {} }
+
+const RATING_WORDS = ["NO RATING", "POOR", "FAIR", "GOOD", "VERY GOOD", "EXCELLENT"];
+const FB_TYPES = { deployment: "Deployment", retrieval: "Retrieval", visit: "Visit", other: "Other" };
+
+// Turn pasted text into a clean list: one item per line, without "-", "•" or "*" in front
+const toLines = text => String(text || "").split(/\r?\n/).map(l => l.replace(/^\s*[-•*–]\s*/, "").trim()).filter(Boolean);
+const bullets = text => { const l = toLines(text); return l.length ? `<ul class="bul">${l.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""; };
+const stars = n => n ? "★".repeat(n) + "☆".repeat(5 - n) + " " + n + "/5" : "NO RATING";
+
+// --- K1: open the form ---
+let fbFromChecklist = false;   // true when the form opened right after a checklist (shows "Skip")
+function startFeedback(type, fromChecklist) {
+  const u = byId(currentId);
+  if (!u.fbDraft) {
+    u.fbDraft = { type: type || "visit", rating: 0, answers: fbQuestions.map(q => ({ q, a: "" })), comments: "", respondent: u.contact || "" };
+    save();
+  }
+  fbFromChecklist = !!fromChecklist;
+  go("feedback");
+}
+
+function renderFeedback() {
+  const u = byId(currentId);
+  if (!u || !u.fbDraft) { go("detail"); return; }
+  const d = u.fbDraft, ok = d.rating || toLines(d.comments).length;
+  document.getElementById("v-feedback").innerHTML = `
+    <div class="back" style="margin:0"><button id="fbBack" aria-label="Back to unit">‹</button><span class="eyebrow" style="flex:1">${esc(u.serial)} / CLIENT FEEDBACK</span></div>
+    <div class="fbwrap">
+      <div class="fbhead">
+        <span class="eyebrow">${esc(FB_TYPES[d.type].toUpperCase())} · ${esc(u.serial)} · ${fmt(today())}</span>
+        <h2>How did today’s ${d.type === "other" ? "work" : esc(FB_TYPES[d.type].toLowerCase())} go?</h2>
+        <span style="font-size:15px;color:var(--mute)">${esc(u.client || "No client")} · ${esc(u.site || "")}</span>
+      </div>
+      <div class="fbq"><span class="lbl" style="font-size:11px;color:var(--ink)">FEEDBACK FOR</span>
+        <div class="typeseg">${Object.entries(FB_TYPES).map(([k, l]) => `<button data-fbtype="${k}" class="${d.type === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
+      <div class="fbq"><span class="lbl" style="font-size:11px;color:var(--ink)">OVERALL RATING <span style="color:var(--faint)">(OPTIONAL)</span></span>
+        <div class="rate">${[1, 2, 3, 4, 5].map(n => `<button data-rate="${n}" class="${d.rating === n ? "on" : ""}" aria-pressed="${d.rating === n}">${n}</button>`).join("")}</div>
+        <div class="mono" style="display:flex;justify-content:space-between;font-size:11px;color:var(--mute)"><span>1 · POOR</span><b style="color:var(--ink)">${RATING_WORDS[d.rating]}</b><span>EXCELLENT · 5</span></div></div>
+      ${d.answers.map((x, i) => `<div class="fbq"><span>${esc(x.q)}</span>
+        <div class="yn">${["Yes", "Partly", "No"].map(a => `<button data-ans="${i}" data-a="${a}" class="${x.a === a ? "on" : ""}" aria-pressed="${x.a === a}">${a}</button>`).join("")}</div></div>`).join("")}
+      <div class="fbq">
+        <span>Customer comments <span style="color:var(--faint)">(one per line)</span></span>
+        <textarea class="big" id="fbComments" placeholder="- The product was lightweight&#10;- Customer asked if the weight affects the charge&#10;- No issues encountered">${esc(d.comments)}</textarea>
+        <div id="fbPreview">${toLines(d.comments).length ? `<span class="lbl">PREVIEW · ${toLines(d.comments).length} ${toLines(d.comments).length === 1 ? "COMMENT" : "COMMENTS"}</span>` + bullets(d.comments) : ""}</div>
+      </div>
+      <label class="field">RESPONDENT<input id="fbResp" value="${esc(d.respondent)}" placeholder="Client name · role"></label>
+      <button class="btn small" id="fbDiscard" style="border-style:dashed">${fbFromChecklist ? "Skip feedback" : "Discard"}</button>
+    </div>
+    <div class="dock"><div style="grid-template-columns:1fr"><button class="btn primary" id="fbSubmit" ${ok ? "" : "disabled"}>${ok ? "Save feedback" : "Add a rating or a comment"}</button></div></div>`;
+}
+
+function submitFeedback() {
+  const u = byId(currentId), d = u.fbDraft;
+  const n = toLines(d.comments).length;
+  if (!d.rating && !n) return;
+  u.feedback = u.feedback || [];
+  u.feedback.push({ id: "f" + Date.now(), date: today(), type: d.type, rating: d.rating, answers: d.answers.filter(x => x.a), comments: d.comments.trim(), respondent: d.respondent.trim() });
+  u.history.push({ date: today(), text: `Client feedback (${FB_TYPES[d.type]})` + (d.rating ? ` · ${d.rating}/5` : "") + (n ? ` · ${n} ${n === 1 ? "comment" : "comments"}` : "") });
+  delete u.fbDraft;
+  save(); go("detail");
+}
+
+// --- K2: feedback on the unit page ---
+function feedbackCard(u) {
+  const list = u.feedback || [];
+  return `<div class="card"><div class="card-h"><span>CLIENT FEEDBACK</span><span style="color:var(--mute)">${list.length || ""}</span></div>
+    ${[...list].reverse().map(f => fbItem(f)).join("")}
+    <div class="btnrow"><button class="btn small" id="fbAdd">${u.fbDraft ? "Continue feedback" : "+ Add feedback"}</button></div></div>`;
+}
+function fbItem(f, u) {
+  return `<div class="fbitem">
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="lbl">${fmt(f.date)} · ${esc((FB_TYPES[f.type] || f.type).toUpperCase())}</span><span class="stars" style="color:${f.rating >= 4 ? "var(--ok-fg)" : f.rating && f.rating <= 2 ? "var(--bad-fg)" : "var(--ink)"}">${stars(f.rating)}</span></div>
+    ${u ? `<button data-id="${esc(u.id)}" style="all:unset;cursor:pointer;font:600 15px var(--sans)"><span class="mono" style="letter-spacing:.06em">${esc(u.serial)}</span> · ${esc(u.client || "No client")} ›</button>` : ""}
+    ${f.answers.length ? `<span style="font-size:14px;color:var(--mute)">${f.answers.map(x => `${esc(x.q)} <b style="color:var(--ink)">${esc(x.a)}</b>`).join("<br>")}</span>` : ""}
+    ${bullets(f.comments)}
+    ${f.respondent ? `<span style="font-size:13px;color:var(--faint)">— ${esc(f.respondent)}</span>` : ""}
+  </div>`;
+}
+
+// --- K3: all feedback, every unit (More → View all feedback) ---
+function allFeedback() { return units.flatMap(u => (u.feedback || []).map(f => ({ f, u }))).sort((a, b) => b.f.date.localeCompare(a.f.date) || b.f.id.localeCompare(a.f.id)); }
+function renderFbList() {
+  const all = allFeedback(), rated = all.filter(x => x.f.rating);
+  const avg = rated.length ? (rated.reduce((s, x) => s + x.f.rating, 0) / rated.length).toFixed(1) : "—";
+  const comments = all.reduce((s, x) => s + toLines(x.f.comments).length, 0);
+  document.getElementById("v-fblist").innerHTML = `
+    <div class="top"><div style="flex:1"><div class="eyebrow">MORE / ALL UNITS</div><h1 class="h1">Client feedback</h1></div></div>
+    <div class="card"><div class="g3" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr))">
+      ${[["ENTRIES", all.length], ["AVG RATING", avg], ["COMMENTS", comments]].map(([l, v], i) => `<div class="cell" style="padding:12px 14px;${i ? "border-left:1px solid var(--hair)" : ""}"><span class="lbl">${l}</span><span class="mono" style="font-weight:600;font-size:26px">${v}</span></div>`).join("")}</div>
+      <div class="btnrow" style="border-top:1px solid var(--hair)"><button class="btn primary small" id="fbCopy" ${all.length ? "" : "disabled"}>Copy all as text</button></div>
+      <p class="note" id="fbCopyMsg" role="status" style="margin-top:0"></p>
+      <textarea id="fbCopyText" class="hidden big" style="margin:0 14px 14px;width:calc(100% - 28px);font:400 13px/1.4 var(--mono)" readonly></textarea>
+    </div>
+    <div class="card">${all.length ? all.map(x => fbItem(x.f, x.u)).join("") : `<div class="empty">NO FEEDBACK YET · OPEN A UNIT AND TAP “+ ADD FEEDBACK”</div>`}</div>`;
+}
+function feedbackText() {
+  return allFeedback().map(({ f, u }) => [
+    `${u.serial} · ${u.client || "No client"} · ${fmt(f.date)} · ${FB_TYPES[f.type] || f.type}`,
+    `Rating: ${f.rating ? f.rating + "/5 (" + RATING_WORDS[f.rating].toLowerCase() + ")" : "none"}`,
+    ...f.answers.map(x => `${x.q} ${x.a}`),
+    ...(toLines(f.comments).length ? ["Comments:", ...toLines(f.comments).map(l => "- " + l)] : []),
+    ...(f.respondent ? ["Respondent: " + f.respondent] : [])
+  ].join("\n")).join("\n\n");
+}
+
+// --- K4: edit the questions (on the More screen) ---
+function renderFbqEdit() {
+  const all = allFeedback();
+  document.getElementById("fbCount").textContent = all.length ? all.length + (all.length === 1 ? " ENTRY" : " ENTRIES") : "NONE YET";
+  document.getElementById("fbqEdit").innerHTML = fbQuestions.map((q, i) => `<div class="erow"><span class="num">${pad(i + 1)}</span><div>
+      <textarea data-fbq="${i}" rows="2" aria-label="Question ${i + 1}">${esc(q)}</textarea>
+      <div class="etools"><button class="del" data-fbqdel="${i}">DELETE</button></div></div></div>`).join("")
+    + `<div class="btnrow"><button class="btn small" id="fbqAdd">+ Add question</button></div>`;
+  document.querySelectorAll("[data-fbq]").forEach(grow);
+}
+
+// --- K5: taps and typing ---
+document.addEventListener("click", async e => {
+  const t = e.target;
+  if (t.closest("#fbAdd")) return startFeedback("visit", false);
+  if (t.closest("#openFbList")) return go("fblist");
+  if (t.closest("#fbqAdd")) { fbQuestions.push(""); saveFbq(); renderFbqEdit(); const b = document.querySelectorAll("[data-fbq]"); b[b.length - 1].focus(); return; }
+  const qd = t.closest("[data-fbqdel]");
+  if (qd) { fbQuestions.splice(+qd.dataset.fbqdel, 1); saveFbq(); return renderFbqEdit(); }
+  if (t.closest("#fbCopy")) {
+    const text = feedbackText(), box = document.getElementById("fbCopyText"), msg = document.getElementById("fbCopyMsg");
+    box.value = text; box.classList.remove("hidden"); grow(box);
+    try { await navigator.clipboard.writeText(text); msg.textContent = "Copied. Paste it into an email, chat or document."; }
+    catch (err) { msg.textContent = "Couldn't copy automatically. Select the text below and copy it."; }
+    return;
+  }
+  if (view !== "feedback") return;
+  const u = byId(currentId); if (!u || !u.fbDraft) return;
+  const d = u.fbDraft;
+  if (t.closest("#fbBack")) return go("detail");
+  const ty = t.closest("[data-fbtype]");
+  if (ty) { d.type = ty.dataset.fbtype; save(); return renderFeedback(); }
+  const r = t.closest("[data-rate]");
+  if (r) { d.rating = d.rating === +r.dataset.rate ? 0 : +r.dataset.rate; save(); return renderFeedback(); }   // tap again to clear
+  const a = t.closest("[data-ans]");
+  if (a) { const x = d.answers[+a.dataset.ans]; x.a = x.a === a.dataset.a ? "" : a.dataset.a; save(); return renderFeedback(); }
+  if (t.closest("#fbSubmit")) return submitFeedback();
+  const dc = t.closest("#fbDiscard");
+  if (dc) {
+    if (!fbFromChecklist && dc.dataset.armed !== "yes" && (d.rating || d.comments.trim())) { dc.dataset.armed = "yes"; dc.textContent = "Tap again to discard"; return; }
+    delete u.fbDraft; save(); return go("detail");
+  }
+});
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.fbq !== undefined) { fbQuestions[+t.dataset.fbq] = t.value; saveFbq(); grow(t); return; }
+  if (view !== "feedback") return;
+  const d = byId(currentId).fbDraft;
+  if (t.id === "fbResp") { d.respondent = t.value; save(); }
+  if (t.id === "fbComments") {
+    d.comments = t.value; save();
+    const n = toLines(d.comments).length, ok = d.rating || n;
+    document.getElementById("fbPreview").innerHTML = n ? `<span class="lbl">PREVIEW · ${n} ${n === 1 ? "COMMENT" : "COMMENTS"}</span>` + bullets(d.comments) : "";
+    const b = document.getElementById("fbSubmit"); b.disabled = !ok; b.textContent = ok ? "Save feedback" : "Add a rating or a comment";
+  }
+});
+// Blank questions are dropped when you leave the More screen
+function tidyFbq() { const before = fbQuestions.length; fbQuestions = fbQuestions.filter(q => q.trim()); if (fbQuestions.length !== before) saveFbq(); }
+document.addEventListener("click", e => { if (e.target.closest("nav [data-go]") || e.target.closest("#openEditor") || e.target.closest("#openFbList")) tidyFbq(); }, true);
+
+// ===================================================================
+// STEP L (Lesson 6): SCHEDULE + PHONE CALENDAR
+// Two kinds of entries:
+//   • JOBS you plan (deploy / retrieve / visit, with a date and time), stored on the unit
+//   • DEADLINES worked out from each deployed unit's "retrieve by" date (never stored)
+// The bell button sends an entry to your phone's calendar, which does the actual reminding.
+// ===================================================================
+const JOB_TYPES = {
+  deployment: { tag: "DEPLOY",   cls: "t-dep", verb: "Deploy" },
+  retrieval:  { tag: "RETRIEVE", cls: "t-ret", verb: "Retrieve" },
+  visit:      { tag: "VISIT",    cls: "t-vis", verb: "Site visit" }
+};
+const DOW3 = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+function addDays(s, n) { const d = parse(s); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+
+// --- L1: reminder settings (More → Calendar reminders) ---
+const CAL_KEY = "nascent-field-units-cal";
+let calSettings = { dayBefore: true, hourBefore: true };
+try { Object.assign(calSettings, JSON.parse(localStorage.getItem(CAL_KEY)) || {}); } catch (e) {}
+function saveCal() { try { localStorage.setItem(CAL_KEY, JSON.stringify(calSettings)); } catch (e) {} }
+function renderCalSet() {
+  const el = document.getElementById("calSet"); if (!el) return;
+  el.innerHTML = [["dayBefore", "1 day before"], ["hourBefore", "1 hour before (timed jobs) / 7:00 that morning (deadlines)"]]
+    .map(([k, l]) => `<label class="tick"><input type="checkbox" data-cal="${k}" ${calSettings[k] ? "checked" : ""}>${l}</label>`).join("");
+}
+
+// --- L2: build the list of everything scheduled ---
+function scheduleItems() {
+  const items = [];
+  for (const u of units) {
+    const open = (u.jobs || []).filter(j => !j.done);
+    for (const j of open) items.push({ key: u.id + "|" + j.id, u, j, type: j.type, date: j.date, time: j.time || "", note: j.note || "", cal: j.cal });
+    // Deadline: only if the unit is out at a client AND you haven't already planned its retrieval
+    const out = u.status === "deployed" || u.status === "due";
+    if (out && u.retrieveBy && !open.some(j => j.type === "retrieval"))
+      items.push({ key: u.id + "|deadline", u, j: null, type: "retrieval", date: u.retrieveBy, time: "", note: "Retrieve-by date", cal: u.deadlineCal === u.retrieveBy ? u.retrieveBy : "" , deadline: true });
+  }
+  return items.sort((a, b) => a.date.localeCompare(b.date) || (a.time || "99").localeCompare(b.time || "99"));
+}
+const findItem = key => scheduleItems().find(it => it.key === key);
+
+function jobCard(it) {
+  const T = JOB_TYPES[it.type], late = it.date < today();
+  return `<div class="sj ${late ? "late" : ""} ${it.deadline ? "dl" : ""}">
+    <div class="t"><b>${it.time ? esc(it.time) : it.deadline ? "BY" : "DAY"}</b><span class="tag ${T.cls}">${T.tag}</span></div>
+    <button class="m" data-id="${esc(it.u.id)}">
+      <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="mono" style="font-weight:600;font-size:14px;letter-spacing:.08em">${esc(it.u.serial)}</span>${late ? `<span class="mono" style="font-size:10px;font-weight:700;color:var(--bad-fg)">■ OVERDUE ${-daysFromToday(it.date)} D</span>` : ""}</span>
+      <span style="font:500 14px var(--sans)">${esc(it.u.client || "No client")}</span>
+      <span style="font-size:13px;color:var(--mute)">${esc(it.u.site || "")}${it.note && !it.deadline ? " · " + esc(it.note) : it.deadline ? " · retrieve-by date" : ""}</span>
+    </button>
+    <button class="bell ${it.cal ? "on" : ""}" data-bell="${esc(it.key)}" aria-label="Add to phone calendar">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg>${it.cal ? "ADDED" : "REMIND"}</button>
+  </div>`;
+}
+function dayLabel(s) {
+  const n = daysFromToday(s), d = parse(s), base = DOW3[d.getDay()] + " " + fmt(s).slice(0, 6);
+  return n === 0 ? "Today · " + base : n === 1 ? "Tomorrow · " + base : base;
+}
+
+// --- L3: the Schedule screen ---
+let schedDay = null;   // a date picked in the week strip, or null for everything
+function renderSchedule() {
+  const all = scheduleItems(), t = today();
+  const week = Array.from({ length: 7 }, (_, i) => addDays(t, i));
+  const late = all.filter(it => it.date < t);
+  const shown = schedDay ? all.filter(it => it.date === schedDay) : all.filter(it => it.date >= t);
+  const groups = {}; for (const it of shown) (groups[it.date] = groups[it.date] || []).push(it);
+  const d0 = parse(t);
+  document.getElementById("v-schedule").innerHTML = `
+    <div style="padding:16px 18px 12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;align-items:baseline;justify-content:space-between"><h1 class="h1" style="margin:0">Schedule</h1><span class="eyebrow">${MON[d0.getMonth()]} ${d0.getFullYear()}</span></div>
+      <div class="wk">${week.map(s => { const n = all.filter(it => it.date === s).length, d = parse(s);
+        return `<button data-day="${s}" class="${schedDay === s ? "on" : ""}" aria-pressed="${schedDay === s}"><small>${DOW3[d.getDay()]}</small><b>${d.getDate()}</b><i>${"●".repeat(Math.min(n, 3))}</i></button>`; }).join("")}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <button class="btn small" id="planJob">+ Plan a job</button>
+        <button class="btn small ${canDownload() ? "" : "hidden"}" id="addAllCal" ${all.filter(it => it.date >= t).length ? "" : "disabled"}>All to calendar</button>
+      </div>
+      <p class="note" id="schedMsg" role="status" style="margin:0"></p>
+    </div>
+    ${!schedDay && late.length ? `<div class="sec"><span style="color:var(--bad-fg)">Overdue</span><span class="eyebrow" style="color:var(--bad-fg)">${late.length} ${late.length === 1 ? "JOB" : "JOBS"}</span></div>${late.map(jobCard).join("")}` : ""}
+    ${Object.keys(groups).length ? Object.entries(groups).map(([date, list]) => `<div class="sec"><span>${dayLabel(date)}</span><span class="eyebrow">${list.length} ${list.length === 1 ? "JOB" : "JOBS"}</span></div>${list.map(jobCard).join("")}`).join("")
+      : `<div class="empty">${schedDay ? "NOTHING ON " + esc(dayLabel(schedDay).toUpperCase()) : "NOTHING SCHEDULED · TAP “+ PLAN A JOB”"}</div>`}
+    ${schedDay ? `<div class="btnrow" style="padding:14px 18px"><button class="btn small" data-day="${schedDay}">Show all days</button></div>` : ""}`;
+}
+
+// Home: overdue planned jobs + the next 7 days
+function homeSchedule() {
+  const t = today(), end = addDays(t, 7);
+  const list = scheduleItems().filter(it => it.date <= end && (it.date >= t || !it.deadline));   // overdue deadlines already have the red box above
+  return list.length ? list.map(jobCard).join("") : `<div class="empty">NOTHING PLANNED IN THE NEXT 7 DAYS</div>`;
+}
+
+// --- L4: calendar files (.ics) and Google Calendar links ---
+let dl = null;   // the "downloads" ability, if this view has it
+(async () => { try { if (window.claude && window.claude.use) dl = await window.claude.use("downloads"); } catch (e) {} if (dl) render(); })();   // redraw once file saving is ready
+
+const ymd = s => s.replace(/-/g, "");
+const icsText = v => String(v || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+const fold = line => { const out = []; while (line.length > 70) { out.push(line.slice(0, 70)); line = " " + line.slice(70); } out.push(line); return out.join("\r\n"); };
+function endTime(it) { const [h, m] = it.time.split(":").map(Number); return pad(Math.min(23, h + 1)) + pad(m) + "00"; }
+const summary = it => `${JOB_TYPES[it.type].verb} ${it.u.serial} · ${it.u.client || "client"}${it.deadline ? " (deadline)" : ""}`;
+const details = it => [it.u.client, it.u.contact, it.note, "Field Unit Tracker"].filter(Boolean).join("\n");
+
+function icsEvent(it) {
+  const now = new Date(), stamp = now.getUTCFullYear() + pad(now.getUTCMonth() + 1) + pad(now.getUTCDate()) + "T" + pad(now.getUTCHours()) + pad(now.getUTCMinutes()) + pad(now.getUTCSeconds()) + "Z";
+  const timed = !!it.time;
+  const L = ["BEGIN:VEVENT", `UID:${it.key.replace("|", "-")}@field-unit-tracker`, "DTSTAMP:" + stamp,
+    timed ? `DTSTART:${ymd(it.date)}T${it.time.replace(":", "")}00` : `DTSTART;VALUE=DATE:${ymd(it.date)}`,
+    timed ? `DTEND:${ymd(it.date)}T${endTime(it)}` : `DTEND;VALUE=DATE:${ymd(addDays(it.date, 1))}`,
+    "SUMMARY:" + icsText(summary(it)), "LOCATION:" + icsText(it.u.site), "DESCRIPTION:" + icsText(details(it))];
+  const alarm = trig => ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + icsText(summary(it)), "TRIGGER:" + trig, "END:VALARM"];
+  if (calSettings.dayBefore) L.push(...alarm(timed ? "-P1D" : "-PT16H"));        // all-day: 08:00 the day before
+  if (calSettings.hourBefore) L.push(...alarm(timed ? "-PT1H" : "PT7H"));        // all-day: 07:00 that morning
+  L.push("END:VEVENT");
+  return L;
+}
+function icsFile(items) {
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nascent//Field Unit Tracker//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", ...items.flatMap(icsEvent), "END:VCALENDAR"].map(fold).join("\r\n") + "\r\n";
+}
+function googleLink(it) {
+  const dates = it.time ? `${ymd(it.date)}T${it.time.replace(":", "")}00/${ymd(it.date)}T${endTime(it)}` : `${ymd(it.date)}/${ymd(addDays(it.date, 1))}`;
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Manila";
+  return "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent(summary(it)) + "&dates=" + dates
+    + "&details=" + encodeURIComponent(details(it)) + "&location=" + encodeURIComponent(it.u.site || "") + "&ctz=" + encodeURIComponent(tz);
+}
+function markCal(it) {
+  if (it.deadline) it.u.deadlineCal = it.date; else it.j.cal = today();
+  save();
+}
+async function saveIcs(items, name, msgEl) {
+  if (!canDownload()) return;
+  try {
+    await downloadFile(name, icsFile(items), "text/calendar");
+    items.forEach(markCal);
+    msgEl.textContent = items.length === 1 ? "Calendar file saved. Open it to add the job to your calendar." : `Calendar file with ${items.length} jobs saved. Open it to add them to your calendar.`;
+    return true;
+  } catch (err) {
+    const c = err && err.code;
+    msgEl.textContent = c === "declined" ? "Cancelled." : c === "host_unavailable" ? "This app can't save files. Open the tracker in your phone's browser, or use the Google Calendar link." : c === "rate_limited" ? "One moment, then try again." : "Couldn't save the calendar file here. Try the Google Calendar link instead.";
+  }
+}
+
+// The panel that slides up when you tap a bell
+let sheetKey = null;
+function openSheet(key) {
+  const it = findItem(key); if (!it) return;
+  sheetKey = key;
+  const alarms = [calSettings.dayBefore && "1 day before", calSettings.hourBefore && (it.time ? "1 hour before" : "7:00 that morning")].filter(Boolean);
+  document.getElementById("sheetBody").innerHTML = `
+    <span class="eyebrow">ADD TO PHONE CALENDAR</span>
+    <span style="font:700 24px/1.1 var(--disp);text-transform:uppercase">${esc(summary(it))}</span>
+    <span class="mono" style="font-size:13px;font-weight:600">${esc(dayLabel(it.date).toUpperCase())}${it.time ? " · " + esc(it.time) : " · ALL DAY"}</span>
+    ${canDownload() ? `<button class="btn primary" id="icsOne">Calendar file (.ics)</button>
+      <span style="font-size:13px;color:var(--mute)">Works with iPhone, Samsung, Outlook and Google calendars. Reminders: ${alarms.length ? alarms.join(" and ") : "none (change under More)"}.</span>` : ""}
+    <a class="btn ${canDownload() ? "" : "primary"}" id="gcalLink" href="${esc(googleLink(it))}" target="_blank" rel="noopener">Google Calendar</a>
+    <span style="font-size:13px;color:var(--mute)">Opens Google Calendar with the job filled in. It uses your calendar's default alert.</span>
+    <p class="note" id="sheetMsg" role="status" style="margin:0"></p>
+    <button class="btn small" id="sheetClose">Close</button>`;
+  document.getElementById("sheet").classList.remove("hidden");
+}
+function closeSheet() { document.getElementById("sheet").classList.add("hidden"); sheetKey = null; render(); }
+
+// --- L5: plan / edit a job ---
+let jobEdit = null;   // { unitId, jobId|null }
+function openJobForm(unitId, jobId) { jobEdit = { unitId: unitId || "", jobId: jobId || null }; go("job"); }
+function renderJobForm() {
+  const u = jobEdit.unitId ? byId(jobEdit.unitId) : null;
+  const j = u && jobEdit.jobId ? (u.jobs || []).find(x => x.id === jobEdit.jobId) : null;
+  const type = j ? j.type : u ? (checklistFor(u) || "visit") : "visit";
+  const t = today(), tomorrow = addDays(t, 1);
+  const date = j ? j.date : type === "retrieval" && u && u.retrieveBy && u.retrieveBy >= t ? u.retrieveBy : tomorrow;
+  const opts = [...units].sort((a, b) => a.serial.localeCompare(b.serial)).map(x => `<option value="${esc(x.id)}" ${u && x.id === u.id ? "selected" : ""}>${esc(x.serial)} · ${esc(x.client || x.site || "")}</option>`).join("");
+  document.getElementById("v-job").innerHTML = `
+    <div class="back"><button id="jobBack" aria-label="Back">‹</button><span class="eyebrow">SCHEDULE / ${j ? "EDIT JOB" : "PLAN A JOB"}</span></div>
+    <form class="form" id="jobForm">
+      <label>UNIT <span class="req">*</span><select name="unit" required><option value="">Choose a unit</option>${opts}</select></label>
+      <div class="fbq"><span class="lbl" style="font-size:11px;color:var(--ink)">JOB</span>
+        <div class="typeseg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${Object.entries(JOB_TYPES).map(([k, T]) => `<button type="button" data-jtype="${k}" class="${type === k ? "on" : ""}">${T.verb}</button>`).join("")}</div>
+        <input type="hidden" name="type" value="${type}"></div>
+      <div class="two"><label>DATE <span class="req">*</span><input name="date" type="date" required value="${esc(date)}"></label>
+        <label>TIME<input name="time" type="time" value="${esc(j ? j.time : "09:00")}"></label></div>
+      <label>NOTE<input name="note" value="${esc(j ? j.note : "")}" placeholder="e.g. Bring pallet jack; call guard first"></label>
+      ${j ? `<button type="button" class="btn danger" id="jobDelete">Delete job</button>` : ""}
+      <div class="dock"><div><button type="button" class="btn" id="jobCancel">Cancel</button><button class="btn primary" type="submit">${j ? "Save job" : "Add to schedule"}</button></div></div>
+    </form>`;
+}
+
+function markJobDone(u, type) {
+  const j = (u.jobs || []).filter(x => !x.done && x.type === type).sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (j) { j.done = true; j.doneOn = today(); }
+}
+
+// Unit page: this unit's planned jobs
+function scheduleCard(u) {
+  const open = (u.jobs || []).filter(j => !j.done).sort((a, b) => a.date.localeCompare(b.date) || (a.time || "").localeCompare(b.time || ""));
+  return `<div class="card"><div class="card-h"><span>SCHEDULE</span><span style="color:var(--mute)">${open.length ? open.length + " PLANNED" : ""}</span></div>
+    ${open.map(j => `<div class="jl">
+      <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="tag ${JOB_TYPES[j.type].cls}">${JOB_TYPES[j.type].tag}</span><span class="mono" style="font-weight:600;font-size:14px;color:${j.date < today() ? "var(--bad-fg)" : "inherit"}">${esc(dayLabel(j.date).toUpperCase())}${j.time ? " · " + esc(j.time) : ""}</span></span>
+      ${j.note ? `<span style="font-size:14px;color:var(--mute)">${esc(j.note)}</span>` : ""}
+      <span class="acts"><button data-jedit="${esc(j.id)}">EDIT</button><button data-jdone="${esc(j.id)}">✓ DONE</button><button data-bell="${esc(u.id + "|" + j.id)}">${j.cal ? "● IN CALENDAR" : "REMIND ME"}</button></span>
+    </div>`).join("")}
+    <div class="btnrow"><button class="btn small" id="planForUnit">+ Plan a job</button></div></div>`;
+}
+
+// --- L6: taps and form ---
+document.addEventListener("click", async e => {
+  const t = e.target;
+  if (t.closest("#seeSchedule")) return go("schedule");
+  const bell = t.closest("[data-bell]");
+  if (bell) return openSheet(bell.dataset.bell);
+  if (t.closest("#sheetClose") || t.id === "sheet") return closeSheet();
+  if (t.closest("#icsOne")) { const it = findItem(sheetKey); if (await saveIcs([it], "job-" + it.u.serial + "-" + it.date + ".ics", document.getElementById("sheetMsg"))) setTimeout(closeSheet, 1600); return; }
+  if (t.closest("#gcalLink")) { const it = findItem(sheetKey); if (it) markCal(it); return; }   // the link itself opens Google Calendar
+  if (t.closest("#addAllCal")) { const items = scheduleItems().filter(it => it.date >= today()); await saveIcs(items, "field-schedule-" + today() + ".ics", document.getElementById("schedMsg")); return; }
+  const day = t.closest("[data-day]");
+  if (day) { schedDay = schedDay === day.dataset.day ? null : day.dataset.day; return renderSchedule(); }
+  if (t.closest("#planJob")) { openJobForm(null, null); jobEdit.fromDetail = false; return; }
+  if (t.closest("#planForUnit")) { openJobForm(currentId, null); jobEdit.fromDetail = true; return; }
+  const je = t.closest("[data-jedit]");
+  if (je) { openJobForm(currentId, je.dataset.jedit); jobEdit.fromDetail = true; return; }
+  const jd = t.closest("[data-jdone]");
+  if (jd) { const u = byId(currentId), j = u.jobs.find(x => x.id === jd.dataset.jdone); j.done = true; j.doneOn = today(); u.history.push({ date: today(), text: JOB_TYPES[j.type].verb + " job marked done" }); save(); return render(); }
+  if (view !== "job") return;
+  const jt = t.closest("[data-jtype]");
+  if (jt) { document.querySelectorAll("[data-jtype]").forEach(b => b.classList.toggle("on", b === jt)); document.querySelector("#jobForm [name=type]").value = jt.dataset.jtype; return; }
+  if (t.closest("#jobBack") || t.closest("#jobCancel")) return jobEdit.fromDetail ? go("detail", jobEdit.unitId) : go("schedule");
+  const del = t.closest("#jobDelete");
+  if (del) {
+    if (del.dataset.armed !== "yes") { del.dataset.armed = "yes"; del.textContent = "Tap again to delete"; return; }
+    const u = byId(jobEdit.unitId); u.jobs = u.jobs.filter(x => x.id !== jobEdit.jobId); save();
+    return jobEdit.fromDetail ? go("detail", u.id) : go("schedule");
+  }
+});
+document.addEventListener("submit", e => {
+  if (e.target.id !== "jobForm") return;
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  const u = byId(f.unit); if (!u) return;
+  u.jobs = u.jobs || [];
+  const old = jobEdit.jobId && jobEdit.unitId === u.id ? u.jobs.find(x => x.id === jobEdit.jobId) : null;
+  if (jobEdit.jobId && !old) { const prev = byId(jobEdit.unitId); if (prev) prev.jobs = prev.jobs.filter(x => x.id !== jobEdit.jobId); }   // moved to another unit
+  const data = { type: f.type, date: f.date, time: f.time, note: f.note.trim() };
+  if (old) {
+    if (old.date !== data.date || old.time !== data.time) old.cal = "";      // calendar entry is now out of date
+    Object.assign(old, data);
+  } else {
+    u.jobs.push({ id: "j" + Date.now(), ...data, done: false, cal: "" });
+    u.history.push({ date: today(), text: `${JOB_TYPES[f.type].verb} planned for ${fmt(f.date)}${f.time ? " " + f.time : ""}` });
+  }
+  save();
+  jobEdit.fromDetail ? go("detail", u.id) : go("schedule");
+});
+document.addEventListener("change", e => {
+  if (e.target.dataset.cal) { calSettings[e.target.dataset.cal] = e.target.checked; saveCal(); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && sheetKey) closeSheet(); });
+
+// ===================================================================
+// STEP M (Lesson 7): BACKUP FILES + INSTALLED APP
+// ===================================================================
+
+// --- M1: Where are we running? ---
+// Inside Claude, the app sits in a frame on claude.ai and saves files through Claude ("dl").
+// Installed on its own web address, it's the whole page and can save files directly.
+let embedded = true; try { embedded = window.self !== window.top; } catch (e) {}
+const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const canDownload = () => !!dl || !embedded;
+
+async function downloadFile(name, data, mime) {
+  if (dl) return dl.save({ filename: name, data });
+  if (embedded) throw { code: "unavailable" };
+  const url = URL.createObjectURL(new Blob([data], { type: mime || "application/octet-stream" }));
+  const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+// --- M2: Backup file = all data + every photo (as text) in one .json ---
+const backupData = () => ({ app: "field-units", version: 2, saved: today(), units, templates, limits, fbQuestions, calSettings });
+const blobToDataURL = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
+function dataURLToBlob(url) {
+  const [head, b64] = url.split(","), bin = atob(b64), arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: (head.match(/data:([^;]+)/) || [])[1] || "image/jpeg" });
+}
+async function buildBackupFile() {
+  const data = backupData(); data.photos = {};
+  for (const id of units.flatMap(photoIdsOf)) { const blob = await photoGet(id).catch(() => null); if (blob) data.photos[id] = await blobToDataURL(blob); }
+  return JSON.stringify(data);
+}
+// Put a backup's contents onto this phone (replaces what's here)
+async function applyBackup(parsed) {
+  const keep = new Set(Object.keys(parsed.photos || {}));
+  for (const id of units.flatMap(photoIdsOf)) if (!keep.has(id)) photoDel(id);              // tidy photos that won't be used
+  for (const [id, url] of Object.entries(parsed.photos || {})) if (typeof url === "string" && url.startsWith("data:image/")) await photoPut(id, dataURLToBlob(url));
+  units = parsed.units.filter(u => u && typeof u.serial === "string"); save();
+  if (parsed.templates && parsed.templates.retrieval && parsed.templates.deployment) { templates = parsed.templates; saveTemplates(); }
+  if (parsed.limits) { Object.assign(limits, parsed.limits); saveLimits(); }
+  if (Array.isArray(parsed.fbQuestions)) { fbQuestions = parsed.fbQuestions; saveFbq(); }
+  if (parsed.calSettings) { Object.assign(calSettings, parsed.calSettings); saveCal(); }
+  for (const k in urlCache) delete urlCache[k];
+  render();
+}
+
+let pendingRestore = null;
+document.addEventListener("click", async e => {
+  const t = e.target;
+  if (t.closest("#dlBackup")) {
+    msg.textContent = "Preparing backup…";
+    try {
+      const text = await buildBackupFile();
+      await downloadFile("field-units-backup-" + today() + ".json", text, "application/json");
+      try { localStorage.setItem(BACKUP_KEY, today()); } catch (err) {}
+      const photos = Object.keys(JSON.parse(text).photos).length;
+      msg.textContent = `Backup saved: ${units.length} units, ${photos} ${photos === 1 ? "photo" : "photos"}, ${text.length > 1048576 ? (text.length / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(text.length / 1024)) + " KB"}. Keep it somewhere safe.`;
+      renderStrip(); renderBackup();
+    } catch (err) {
+      const c = err && err.code;
+      msg.textContent = c === "declined" ? "Cancelled." : c === "host_unavailable" ? "This Claude app can't save files. Open the tracker in your phone's browser, or use the copy-paste backup below." : "Couldn't save the backup file. Try again, or use the copy-paste backup below.";
+    }
+    return;
+  }
+  if (t.closest("#restoreGo")) {
+    if (!pendingRestore) return;
+    const p = pendingRestore; pendingRestore = null;
+    document.getElementById("restorePreview").innerHTML = ""; msg.textContent = "Restoring…";
+    await applyBackup(p);
+    const n = Object.keys(p.photos || {}).length;
+    msg.textContent = `Restored ${units.length} units and ${n} ${n === 1 ? "photo" : "photos"}.`;
+    return;
+  }
+  if (t.closest("#restoreCancel")) { pendingRestore = null; document.getElementById("restorePreview").innerHTML = ""; msg.textContent = ""; return; }
+  if (t.closest("#installBtn") && installPrompt) { installPrompt.prompt(); installPrompt = null; return; }
+});
+document.addEventListener("change", async e => {
+  if (e.target.id !== "restoreFile") return;
+  const file = e.target.files[0]; e.target.value = "";
+  if (!file) return;
+  let parsed = null; try { parsed = JSON.parse(await file.text()); } catch (err) {}
+  if (!parsed || !Array.isArray(parsed.units)) { msg.textContent = "That file isn't a backup from this app."; return; }
+  pendingRestore = parsed;
+  const photos = Object.keys(parsed.photos || {}).length;
+  document.getElementById("restorePreview").innerHTML = `<div class="warnbox" style="margin:0 14px 6px">
+    <span class="mono" style="font-weight:700;font-size:12px;letter-spacing:.1em;color:var(--bad-fg)">■ REPLACE DATA ON THIS PHONE?</span>
+    <span style="font-size:15px">Backup from <b>${parsed.saved ? fmt(parsed.saved) : "unknown date"}</b>: ${parsed.units.length} units, ${photos} ${photos === 1 ? "photo" : "photos"}. The ${units.length} units on this phone now will be replaced.</span>
+    <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:6px"><button class="btn small" id="restoreCancel">Cancel</button><button class="btn danger" id="restoreGo">Restore</button></div></div>`;
+});
+
+// --- M3: Installing + working offline ---
+let installPrompt = null;   // Android Chrome offers its own "Install" dialog; we keep it for our button
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installPrompt = e; if (view === "backup") renderInstall(); });
+window.addEventListener("appinstalled", () => { installPrompt = null; if (view === "backup") renderInstall(); });
+if (!embedded && "serviceWorker" in navigator && location.protocol !== "file:") {
+  navigator.serviceWorker.register("sw.js").catch(() => {});          // the offline helper (sw.js)
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // ask the phone not to clear our data
+}
+window.addEventListener("online", renderStrip);
+window.addEventListener("offline", renderStrip);
+
+function renderInstall() {
+  const tag = document.getElementById("installTag"), body = document.getElementById("installBody");
+  if (!body) return;
+  if (embedded) {
+    tag.textContent = "PREVIEW IN CLAUDE";
+    body.innerHTML = `<p>This copy runs inside Claude and needs a signal. The installed app runs from its own web address, opens from your home screen and works with no signal. To move your data over, download a backup file here and restore it in the installed app.</p>`;
+  } else if (installed()) {
+    tag.textContent = "● INSTALLED";
+    body.innerHTML = `<p>Installed and ready to use with no signal. Your data stays on this phone, so keep downloading backup files.</p>`;
+  } else {
+    tag.textContent = "NOT INSTALLED";
+    body.innerHTML = (installPrompt ? `<div class="btnrow"><button class="btn primary" id="installBtn">Install app</button></div>` : "")
+      + `<p><b style="color:var(--ink)">iPhone (Safari):</b> tap Share, then <b style="color:var(--ink)">Add to Home Screen</b>.<br><b style="color:var(--ink)">Android (Chrome):</b> tap ⋮, then <b style="color:var(--ink)">Install app</b> or <b style="color:var(--ink)">Add to Home screen</b>.</p>`;
+  }
+}
+
+// ===================================================================
+// START
+// ===================================================================
+load();
+loadTemplates();
+go("home");
+}
+</script>
+</body>
+</html>
