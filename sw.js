@@ -5,7 +5,7 @@
 //
 // When you upload a new version of index.html, also change the number below
 // (v1 → v2). That tells phones to fetch fresh copies.
-const CACHE = "field-units-v1";
+const CACHE = "field-units-v2";
 const APP_FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
 // 1. First visit: save the app files
