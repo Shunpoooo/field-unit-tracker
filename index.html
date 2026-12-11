@@ -369,6 +369,10 @@ button,input,select,textarea{font:inherit;color:inherit}
     <div id="installBody"></div>
   </div>
   <div class="card">
+    <div class="card-h"><span>SYNC TO NOTION</span><span id="nsTag" style="color:var(--mute)"></span></div>
+    <div id="nsBody"></div>
+  </div>
+  <div class="card">
     <div class="card-h"><span>BACKUP AND RESTORE</span><span id="lastBackup"></span></div>
     <p>Everything is stored only on this phone. A <b style="color:var(--ink)">backup file</b> holds all your units, checklists, reports, <b style="color:var(--ink)">photos</b>, feedback and settings. Save one regularly to Google Drive or email it to yourself. It's also how you move your data into the installed app.</p>
     <div class="btnrow" id="dlRow"><button class="btn primary" id="dlBackup">Download backup file</button></div>
@@ -687,6 +691,7 @@ function renderBackup() {
   renderFbqEdit();
   renderCalSet();
   renderInstall();
+  renderNotion();
   document.getElementById("dlRow").classList.toggle("hidden", !canDownload());
   document.getElementById("tplCount").textContent = templates.retrieval.length + " + " + templates.deployment.length + " STEPS";
 }
@@ -1817,6 +1822,127 @@ function renderInstall() {
       + `<p><b style="color:var(--ink)">iPhone (Safari):</b> tap Share, then <b style="color:var(--ink)">Add to Home Screen</b>.<br><b style="color:var(--ink)">Android (Chrome):</b> tap ⋮, then <b style="color:var(--ink)">Install app</b> or <b style="color:var(--ink)">Add to Home screen</b>.</p>`;
   }
 }
+
+// ===================================================================
+// STEP N (Lesson 8): SYNC TO NOTION
+// The app sends each unit and each finished job ONE at a time to your
+// Cloudflare Worker. The Worker keeps the Notion password and writes into
+// Field Unit Records. Every log carries a fixed "app ID", so sending the
+// same thing twice never makes a duplicate in Notion.
+// ===================================================================
+const NS_KEY = "nascent-field-units-notion";
+let ns = { url: "", key: "", last: "", synced: {} };   // synced: app ID → log number it got in Notion
+try { Object.assign(ns, JSON.parse(localStorage.getItem(NS_KEY)) || {}); } catch (e) {}
+function saveNs() { try { localStorage.setItem(NS_KEY, JSON.stringify(ns)); } catch (e) {} }
+let nsBusy = false, nsMsg = "";
+
+const mdY = s => { const [y, m, d] = s.split("-"); return `${m}-${d}-${y}`; };            // 2026-12-11 → 12-11-2026
+const isWorry = r => r.cond === "Damaged" || r.tags.includes("Swelling") || r.tags.includes("Water ingress") || READINGS.some(x => !check(x.k, r[x.k]).ok);
+const fbText = f => [...f.answers.map(x => `${x.q} ${x.a}`), ...toLines(f.comments).map(l => "- " + l), f.respondent ? "Respondent: " + f.respondent : ""].filter(Boolean).join("\n");
+
+// --- N1: everything that should become a row in Field Logs, oldest first ---
+function pendingLogs() {
+  const out = [];
+  for (const u of units) {
+    if (u.sample) continue;                                   // sample units stay on the phone
+    const base = { serial: u.serial, client: u.client || "" };
+    const fbs = [...(u.feedback || [])];
+    const take = (date, type) => { const i = fbs.findIndex(f => f.date === date && f.type === type); return i < 0 ? null : fbs.splice(i, 1)[0]; };
+    const attach = f => f && !ns.synced["fb-" + f.id] ? { rating: f.rating || "", feedback: fbText(f), fbId: f.id } : {};
+    const late = [];                                          // feedback added after its job was already sent
+
+    (u.records || []).forEach((r, i) => {                      // completed checklists → DEP / RET
+      const appId = `${u.id}-rec-${i}`, f = take(r.date, r.type);
+      if (ns.synced[appId]) { if (f) late.push(f); return; }
+      out.push({ ...base, appId, type: r.type === "deployment" ? "DEP" : "RET", date: r.date,
+        checklist: `${TYPES[r.type] ? TYPES[r.type].title : r.type}: ${r.steps.filter(s => s.done).length}/${r.steps.length} steps done`,
+        signedBy: r.sig ? (r.signer || "Client") : "Not signed: " + (r.reason || "no reason given"), ...attach(f) });
+    });
+
+    (u.reports || []).forEach((r, i) => {                      // visit reports → INS (+ ISS if something is wrong)
+      const appId = `${u.id}-rep-${i}`, f = take(r.date, "visit");
+      const reading = { v: r.v, soc: r.soc, temp: r.temp, cond: r.cond, tags: r.tags };
+      if (ns.synced[appId]) { if (f) late.push(f); }
+      else out.push({ ...base, ...reading, appId, type: "INS", date: r.date, notes: [r.time, r.notes].filter(Boolean).join(" · "), ...attach(f) });
+      if (isWorry(r) && !ns.synced[appId + "-iss"]) {
+        const bad = READINGS.filter(x => !check(x.k, r[x.k]).ok).map(x => x.label.toLowerCase());
+        out.push({ ...base, ...reading, appId: appId + "-iss", type: "ISS", date: r.date, followUp: true,
+          notes: ["Found during site visit.", bad.length ? "Out of range: " + bad.join(", ") + "." : "", r.notes || ""].filter(Boolean).join(" ") });
+      }
+    });
+
+    for (const f of [...fbs, ...late]) {                       // feedback with no job to sit on → GEN
+      if (ns.synced["fb-" + f.id]) continue;
+      out.push({ ...base, appId: `${u.id}-fb-${f.id}`, type: "GEN", date: f.date, notes: "Client feedback (" + (FB_TYPES[f.type] || f.type) + ")", ...attach(f) });
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));    // oldest first, so log numbers follow the calendar
+}
+
+// --- N2: send it all ---
+const nsSay = t => { nsMsg = t; const el = document.getElementById("nsMsg"); if (el) el.textContent = t; };
+async function runSync() {
+  if (nsBusy) return;
+  if (!ns.url || !ns.key) return nsSay("Add your Worker address and sync key first.");
+  if (!navigator.onLine) return nsSay("No signal. Your data is safe on this phone. Sync when you're back online.");
+  nsBusy = true; renderNotion();
+  const real = units.filter(u => !u.sample), logs = pendingLogs(), total = real.length + logs.length;
+  let done = 0; const made = [];
+  const send = async body => {
+    const res = await fetch(ns.url.replace(/\/+$/, ""), { method: "POST", headers: { "Content-Type": "application/json", "X-Sync-Key": ns.key }, body: JSON.stringify(body) });
+    let data = {}; try { data = await res.json(); } catch (e) {}
+    if (!res.ok || !data.ok) throw new Error(data.error || "HTTP " + res.status);
+    return data;
+  };
+  try {
+    for (const u of real) {
+      nsSay(`Sending units… ${++done} / ${total}`);
+      await send({ kind: "unit", unit: { serial: u.serial, model: u.model, kwh: u.kwh, status: shownStatus(u), client: u.client, site: u.site, contact: u.contact, deployed: u.deployed, retrieveBy: u.retrieveBy, notes: u.notes } });
+    }
+    for (const l of logs) {
+      nsSay(`Sending logs… ${++done} / ${total}`);
+      const { fbId, ...log } = l;
+      const r = await send({ kind: "log", log });
+      ns.synced[l.appId] = r.logNo || true;
+      if (fbId) ns.synced["fb-" + fbId] = true;
+      if (r.action === "created") made.push(r.logNo);
+      saveNs();                                                // save after each one, so a lost signal loses nothing
+    }
+    const n = new Date(); ns.last = mdY(today()) + " " + pad(n.getHours()) + ":" + pad(n.getMinutes()); saveNs();
+    nsMsg = `Done. ${real.length} ${real.length === 1 ? "unit" : "units"} updated, ${made.length} new ${made.length === 1 ? "log" : "logs"}`
+      + (made.length ? ` (${made.slice(0, 3).join(", ")}${made.length > 3 ? "…" : ""})` : "") + ".";
+  } catch (err) {
+    const m = String(err.message || err);
+    nsMsg = /Failed to fetch|NetworkError|Load failed/i.test(m) ? "Couldn't reach the Worker. Check the address and your signal, and that ALLOWED_ORIGIN in Cloudflare matches this app's address."
+      : /Wrong sync key/.test(m) ? "The sync key doesn't match the SYNC_KEY in Cloudflare."
+      : "Stopped: " + m + ". Everything sent so far is saved. Tap Sync again to continue.";
+  }
+  nsBusy = false; renderNotion();
+}
+
+// --- N3: the card on the More screen ---
+function renderNotion() {
+  const body = document.getElementById("nsBody"); if (!body) return;
+  const ready = !!(ns.url && ns.key), waiting = ready ? pendingLogs().length : 0, samples = units.filter(u => u.sample).length;
+  document.getElementById("nsTag").textContent = ns.last ? "LAST · " + ns.last : ready ? "NOT SYNCED YET" : "NOT SET UP";
+  body.innerHTML = `
+    <p>Sends your units and finished jobs to <b style="color:var(--ink)">Field Unit Records</b> in Notion. Deployments become DEP logs, retrievals RET, visit reports INS, plus an ISS log when a visit finds a problem.${samples ? " Sample units are not sent." : ""}</p>
+    ${embedded ? `<p style="color:var(--due-fg)">Sync works in the installed app on its own web address, not in this preview inside Claude.</p>` : ""}
+    <div class="form" style="padding:0 14px">
+      <label>WORKER ADDRESS<input id="nsUrl" value="${esc(ns.url)}" placeholder="https://field-unit-sync.yourname.workers.dev" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+      <label>SYNC KEY<input id="nsKey" type="password" value="${esc(ns.key)}" placeholder="The SYNC_KEY you set in Cloudflare" autocapitalize="off" autocomplete="off"></label>
+    </div>
+    <div class="btnrow"><button class="btn primary" id="nsSync" ${nsBusy || !ready ? "disabled" : ""}>${nsBusy ? "Syncing…" : !ready ? "Add address and key first" : "Sync to Notion" + (waiting ? ` · ${waiting} new ${waiting === 1 ? "log" : "logs"}` : "")}</button></div>
+    <p id="nsMsg" role="status" style="color:var(--ink);margin-top:0">${esc(nsMsg)}</p>`;
+}
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.id !== "nsUrl" && t.id !== "nsKey") return;
+  ns[t.id === "nsUrl" ? "url" : "key"] = t.value.trim(); saveNs();
+  const b = document.getElementById("nsSync"), ready = !!(ns.url && ns.key);
+  b.disabled = !ready || nsBusy; b.textContent = ready ? "Sync to Notion" : "Add address and key first";
+});
+document.addEventListener("click", e => { if (e.target.closest("#nsSync")) runSync(); });
 
 // ===================================================================
 // START
